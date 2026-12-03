@@ -114,7 +114,7 @@ function formCorte(cad, c, depois) {
       };
       m.addEventListener('input', atualizar);
       m.addEventListener('click', (e) => { if (e.target.matches('[data-remove]')) { const g = e.target.closest('.grade-corte'); if (g.children.length > 1) e.target.parentElement.remove(); atualizar(); } });
-      m.querySelector('#add-cor').onclick = () => { if (m.querySelectorAll('#cores > div').length < 12) m.querySelector('#cores').insertAdjacentHTML('beforeend', linhaCor(cad)); };
+      m.querySelector('#add-cor').onclick = () => { if (m.querySelectorAll('#cores > div').length < 25) m.querySelector('#cores').insertAdjacentHTML('beforeend', linhaCor(cad)); };
       m.querySelector('#add-tam').onclick = () => { if (m.querySelectorAll('#tams > div').length < 8) m.querySelector('#tams').insertAdjacentHTML('beforeend', linhaTam(cad)); };
       atualizar();
     },
