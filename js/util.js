@@ -151,19 +151,37 @@ function qrSvg(texto) {
   return q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
 }
 
+// Define o tamanho do papel da próxima impressão (etiqueta 10×15 ou A4)
+function tamanhoPagina(css) {
+  let st = document.getElementById('estilo-pagina');
+  if (!st) { st = document.createElement('style'); st.id = 'estilo-pagina'; document.head.appendChild(st); }
+  st.textContent = `@page{size:${css};margin:0}`;
+}
+
+// Etiqueta 10×15 cm (100×150 mm). Costureira, saída/entrada, revisão e prioridade são preenchidos à mão.
+// OP: ainda não existe no sistema; sai em branco até a tela de Ordem de Corte.
 export function imprimirEtiquetas(etiquetas, empresa) {
   const area = document.getElementById('impressao');
   area.className = 'modo-etiqueta';
+  tamanhoPagina('100mm 150mm');
+  const caixa = '<span class="e-cx"></span>';
   area.innerHTML = etiquetas.map(e => `
     <div class="etq">
       <div class="e-topo"><span class="e-marca">${h(empresa)}</span><span>${h(e.data || '')}</span></div>
       <div class="e-lote">LOTE ${h(e.lote)}</div>
       <div class="e-prod">${h(e.produto)}</div>
+      <div class="e-prio"><small>Prioridade</small>${caixa}ALTA ${caixa}MÉDIA ${caixa}BAIXA</div>
       <div class="e-grid">
         <div><small>Cor</small><b>${h(e.cor)}</b></div>
         <div><small>Tamanho</small><b>${h(e.tamanho)}</b></div>
         <div><small>Qtd. peças</small><b>${h(e.quantidade)}</b></div>
-        <div><small>Sublote</small><b style="font-size:11pt">${h(e.sublote || '')}</b></div>
+        <div><small>Sublote</small><b class="e-menor">${h(e.sublote || '')}</b></div>
+        <div class="e-largo"><small>Ordem / OP</small><b>${h(e.op || '')}</b></div>
+      </div>
+      <div class="e-manual">
+        <div><span>Costureira:</span><i></i></div>
+        <div><span>Saída:</span><i class="e-dt">___/___/____</i><span>Entrada:</span><i class="e-dt">___/___/____</i></div>
+        <div><span>Revisão:</span><i></i></div>
       </div>
       <div class="e-qr">${qrSvg(e.sublote || e.lote)}<div class="e-pac">PACOTE<br>${h(e.pacote)} / ${h(e.total_pacotes)}</div></div>
     </div>`).join('');
@@ -173,6 +191,7 @@ export function imprimirEtiquetas(etiquetas, empresa) {
 export function imprimirHtml(html) {
   const area = document.getElementById('impressao');
   area.className = '';
+  tamanhoPagina('A4');
   area.innerHTML = html;
   setTimeout(() => window.print(), 300);
 }

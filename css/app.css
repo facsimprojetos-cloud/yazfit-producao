@@ -139,19 +139,28 @@ tr.grupo td{background:#f3f4f6;font-weight:800}
   #impressao{display:block;position:absolute;left:0;top:0;width:100%}
   body{background:#fff}
 }
-.etq{width:100mm;height:150mm;padding:6mm;box-sizing:border-box;page-break-after:always;break-after:page;font-family:Arial,sans-serif;color:#000;display:flex;flex-direction:column;border:1px dashed #ccc}
+.etq{width:100mm;height:150mm;padding:5mm 6mm;box-sizing:border-box;page-break-after:always;break-after:page;font-family:Arial,sans-serif;color:#000;display:flex;flex-direction:column;border:1px dashed #ccc;overflow:hidden}
 @media print{.etq{border:0}}
-.etq .e-topo{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #000;padding-bottom:2mm}
-.etq .e-marca{font-weight:900;font-size:16pt;letter-spacing:1px}
-.etq .e-lote{font-size:22pt;font-weight:900;margin:3mm 0 1mm}
-.etq .e-prod{font-size:14pt;font-weight:800}
-.etq .e-grid{display:grid;grid-template-columns:1fr 1fr;gap:2mm;margin-top:3mm}
-.etq .e-grid div{border:1.5px solid #000;border-radius:2mm;padding:2mm}
-.etq .e-grid small{display:block;font-size:8pt;text-transform:uppercase}
-.etq .e-grid b{font-size:15pt}
+.etq .e-topo{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #000;padding-bottom:1.5mm;font-size:10pt}
+.etq .e-marca{font-weight:900;font-size:15pt;letter-spacing:1px}
+.etq .e-lote{font-size:20pt;font-weight:900;margin:2mm 0 0}
+.etq .e-prod{font-size:12pt;font-weight:800;line-height:1.15}
+.etq .e-prio{display:flex;align-items:center;gap:1.5mm;font-size:9pt;font-weight:700;margin-top:2mm}
+.etq .e-prio small{font-size:7pt;text-transform:uppercase;margin-right:1mm}
+.etq .e-cx{display:inline-block;width:3.5mm;height:3.5mm;border:1.2px solid #000;margin-left:2mm}
+.etq .e-grid{display:grid;grid-template-columns:1fr 1fr;gap:1.5mm;margin-top:2mm}
+.etq .e-grid div{border:1.5px solid #000;border-radius:2mm;padding:1.2mm 2mm;min-height:11mm}
+.etq .e-grid .e-largo{grid-column:1/-1}
+.etq .e-grid small{display:block;font-size:7pt;text-transform:uppercase}
+.etq .e-grid b{font-size:13pt}
+.etq .e-grid b.e-menor{font-size:10pt}
+.etq .e-manual{margin-top:2mm;font-size:9pt;font-weight:700}
+.etq .e-manual div{display:flex;align-items:flex-end;gap:1.5mm;margin-top:2.5mm}
+.etq .e-manual i{flex:1;border-bottom:1px solid #000;height:4mm;font-style:normal}
+.etq .e-manual i.e-dt{flex:0 0 auto;border:0;font-weight:400}
 .etq .e-qr{margin-top:auto;display:flex;justify-content:space-between;align-items:flex-end}
-.etq .e-qr img,.etq .e-qr svg{width:32mm;height:32mm}
-.etq .e-pac{font-size:20pt;font-weight:900;text-align:right}
+.etq .e-qr img,.etq .e-qr svg{width:24mm;height:24mm}
+.etq .e-pac{font-size:16pt;font-weight:900;text-align:right}
 
 .romaneio{font-family:Arial,sans-serif;color:#000;padding:10mm;font-size:10pt}
 .romaneio h1{font-size:16pt;margin:0}
@@ -160,5 +169,7 @@ tr.grupo td{background:#f3f4f6;font-weight:800}
 .romaneio .assin{display:flex;gap:20mm;margin-top:20mm}
 .romaneio .assin div{flex:1;border-top:1px solid #000;text-align:center;padding-top:2mm}
 @page{margin:0}
-@page etiqueta{size:100mm 150mm;margin:0}
-.modo-etiqueta .etq{page:etiqueta}
+.romaneio .confs{display:flex;gap:6mm;margin-top:6mm}
+.romaneio .confs>div{flex:1}
+.romaneio .confs h3{font-size:10pt;margin:0 0 1mm}
+.romaneio .confs td{height:7mm}

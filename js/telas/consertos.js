@@ -24,7 +24,7 @@ export async function render(el) {
         ${itens.map(c => `<tr><td>${data(c.data)}</td><td>${h(c.lote)}</td><td>${h(c.produto)}</td><td>${h(c.cor || '')}</td><td>${h(c.tamanho || '')}</td>
           <td class="n forte">${num(c.qtd)}</td><td>${chip(c.partes || '')}</td><td class="n">${moeda(c.valor)}</td>
           <td>${chip(c.pago_no_retorno ? 'Pago no retorno' : c.situacao_pagamento === 'PAGO' ? 'Pago' : c.situacao_pagamento === 'ABERTO' ? 'A pagar' : 'Paga ao voltar',
-                     c.situacao_pagamento === 'PAGO' ? 'ok' : c.situacao_pagamento === 'ABERTO' ? 'info' : 'alerta')}</td><td class="peq">${h(c.obs || '')}</td>
+                     c.situacao_pagamento === 'PAGO' ? 'ok' : c.situacao_pagamento === 'ABERTO' ? 'erro' : 'alerta')}</td><td class="peq">${h(c.obs || '')}</td>
           <td>${aba === 'pendentes' ? (pode ? `<button class="btn pri peq" data-rec="${c.id}">Recebido</button>` : '') : `${data(c.data_recebido)} ${sup ? `<button class="btn peq" data-desf="${c.id}">Desfazer</button>` : ''}`}</td></tr>`).join('')}`).join('')
         || '<tr><td colspan="11" class="vazio">Nenhum conserto.</td></tr>'}</tbody></table></div>`;
   el.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { aba = b.dataset.a; render(el); });

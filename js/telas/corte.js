@@ -1,15 +1,23 @@
 import { db, tem } from '../app.js';
 import { EMPRESA } from '../config.js';
-import { h, num, data, chip, modal, confirmar, chamar, ler, cadastros, opcoes, toast, imprimirEtiquetas, pedirTexto } from '../util.js';
+import { h, num, data, chip, modal, confirmar, chamar, ler, cadastros, opcoes, toast, imprimirEtiquetas, pedirTexto, hojeISO } from '../util.js';
 
 const COR_STATUS = { 'Liberado para Corte': 'ok', 'Em Espera na Calandra': 'alerta', 'Em Calandra': 'info', 'Cortado': '', 'Cancelado': 'erro' };
 let filtro = 'abertos';
+let diaCortado = hojeISO();
+let busca = '';
+
+const proxDia = (d) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10); };
+const semAcento = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 export async function render(el) {
   const cad = await cadastros(db);
   let q = db.from('v_cortes').select('*').order('data', { ascending: false }).limit(200);
   if (filtro === 'abertos') q = q.in('status', ['Liberado para Corte', 'Em Espera na Calandra', 'Em Calandra']);
-  if (filtro === 'cortados') q = q.eq('status', 'Cortado');
+  if (filtro === 'cortados') {
+    q = q.eq('status', 'Cortado');
+    if (diaCortado) q = q.gte('cortado_em', `${diaCortado}T00:00:00-03:00`).lt('cortado_em', `${proxDia(diaCortado)}T00:00:00-03:00`);
+  }
   const cortes = await ler(q);
   const pode = tem('corte');
   const sup = tem('supervisor');
@@ -22,7 +30,27 @@ export async function render(el) {
       <button data-f="cortados" class="${filtro === 'cortados' ? 'ativo' : ''}">Cortados</button>
       <button data-f="todos" class="${filtro === 'todos' ? 'ativo' : ''}">Todos</button>
     </div>
-    <div class="lista-cards">${cortes.map(c => cartao(c, pode, sup)).join('') || '<div class="vazio">Nenhum pedido.</div>'}</div>`;
+    <div class="filtros">
+      <label class="campo">Pesquisar<input id="busca" type="search" placeholder="Lote, produto, cor, tamanho…" value="${h(busca)}"></label>
+      ${filtro === 'cortados' ? `<label class="campo" style="flex:0 0 auto">Cortados no dia<input id="dia" type="date" value="${h(diaCortado)}" max="${hojeISO()}"></label>
+        <button class="btn peq" id="todos-dias" style="margin-bottom:5px">${diaCortado ? 'Ver todos os dias' : 'Só hoje'}</button>` : ''}
+    </div>
+    <div class="lista-cards" id="lista">${cortes.map(c => cartao(c, pode, sup)).join('') || '<div class="vazio">Nenhum pedido.</div>'}</div>
+    <div class="vazio" id="sem-result" hidden>Nada encontrado para essa pesquisa.</div>`;
+
+  const filtrar = () => {
+    const termos = semAcento(busca).split(/\s+/).filter(Boolean);
+    let vis = 0;
+    el.querySelectorAll('#lista > .item').forEach(card => {
+      const ok = termos.every(t => card.dataset.busca.includes(t));
+      card.hidden = !ok; if (ok) vis++;
+    });
+    el.querySelector('#sem-result').hidden = !(cortes.length && vis === 0);
+  };
+  el.querySelector('#busca').addEventListener('input', (e) => { busca = e.target.value; filtrar(); });
+  el.querySelector('#dia')?.addEventListener('change', (e) => { diaCortado = e.target.value; render(el); });
+  el.querySelector('#todos-dias')?.addEventListener('click', () => { diaCortado = diaCortado ? '' : hojeISO(); render(el); });
+  filtrar();
 
   el.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { filtro = b.dataset.f; render(el); });
   el.querySelector('#novo')?.addEventListener('click', () => formCorte(cad, null, () => render(el)));
@@ -56,7 +84,8 @@ function cartao(c, pode, sup) {
   const cores = (c.cores || []).map(x => `${h(x.cor)} <b>${x.folhas}</b>`).join(' · ');
   const tams = (c.tamanhos || []).map(x => `${h(x.tamanho)} <b>${x.riscos}</b>`).join(' · ');
   const aberto = ['Liberado para Corte', 'Em Espera na Calandra', 'Em Calandra'].includes(c.status);
-  return `<div class="item">
+  const chave = semAcento([c.lote, c.produto, c.status, c.tipo_calandra, c.obs, ...(c.cores || []).map(x => x.cor), ...(c.tamanhos || []).map(x => x.tamanho)].join(' '));
+  return `<div class="item" data-busca="${h(chave)}">
     <div class="linha1"><div><div class="tit">Lote ${h(c.lote)}</div><div class="det">${h(c.produto)} · ${data(c.data)}</div></div>
       ${chip(c.status, COR_STATUS[c.status])}</div>
     <div class="det" style="margin-top:8px">${chip(c.tipo_calandra, 'acento')}</div>
@@ -93,7 +122,8 @@ function formCorte(cad, c, depois) {
   const corpo = `
     <form id="fc" class="grade">
       <div class="grade g2">
-        <label class="campo">Produto<select name="produto" required>${opcoes(cad.produtos.filter(p => p.ativo || p.id === c?.produto_id), c?.produto_id)}</select></label>
+        <label class="campo">Produto<input name="produto" list="lista-produtos" autocomplete="off" placeholder="Digite para buscar…" required value="${h(cad.produtos.find(p => p.id === c?.produto_id)?.nome || '')}">
+          <datalist id="lista-produtos">${cad.produtos.filter(p => p.ativo || p.id === c?.produto_id).map(p => `<option value="${h(p.nome)}">`).join('')}</datalist></label>
         <label class="campo">Calandra<select name="tipo" ${editar ? 'disabled' : ''}>
           ${['CORTE CEGO', 'PEÇA A PEÇA', 'TECIDO CORRIDO'].map(t => `<option ${c?.tipo_calandra === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       </div>
@@ -126,7 +156,10 @@ function formCorte(cad, c, depois) {
         const tamanhos = [...m.querySelectorAll('#tams > div')].map(d => ({ tamanho_id: +d.querySelector('[name=tam]').value, riscos: +d.querySelector('[name=riscos]').value }));
         if (cores.some(x => !x.cor_id) || tamanhos.some(x => !x.tamanho_id)) { toast('Selecione todas as cores e tamanhos.', 'erro'); return false; }
         if (new Set(cores.map(x => x.cor_id)).size !== cores.length || new Set(tamanhos.map(x => x.tamanho_id)).size !== tamanhos.length) { toast('Cor ou tamanho repetido.', 'erro'); return false; }
-        const produto = +f.produto.value, obs = f.obs.value || null;
+        const nomeProd = semAcento(f.produto.value.trim());
+        const prod = cad.produtos.find(p => (p.ativo || p.id === c?.produto_id) && semAcento(p.nome) === nomeProd);
+        if (!prod) { toast('Produto não encontrado. Escolha um da lista.', 'erro'); f.produto.focus(); return false; }
+        const produto = prod.id, obs = f.obs.value || null;
         const r = editar
           ? await chamar(db, 'editar_corte', { p_corte_id: c.id, p_produto_id: produto, p_cores: cores, p_tamanhos: tamanhos, p_obs: obs })
           : await chamar(db, 'criar_corte', { p_produto_id: produto, p_tipo_calandra: f.tipo.value, p_cores: cores, p_tamanhos: tamanhos, p_obs: obs });

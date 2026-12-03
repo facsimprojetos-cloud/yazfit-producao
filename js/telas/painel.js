@@ -95,7 +95,7 @@ export async function render(el) {
       <a class="kpi" href="#/fechamento"><div class="rot">Pago no período</div><div class="val" style="font-size:1.4rem">${moeda(soma(pagosNoPeriodo, f => Number(f.valor_pago)))}</div>
         <div class="peq muted">${num(pagosNoPeriodo.length)} fechamento(s)</div></a>
     </div>
-    <p class="muted peq">"Previsto" = peças ainda na facção × preço combinado no envio, pela data de previsão de retorno (valor bruto, antes de defeitos).</p>
+    <p class="muted peq">"Previsto" = peças ainda na facção × preço combinado no envio, pela data de previsão de retorno (valor bruto, antes de avarias).</p>
     <div class="tabela-wrap"><table>
       <thead><tr><th>Facção</th><th class="n">A pagar (conferido)</th><th class="n">Conferido no período</th><th class="n">Previsto no período</th><th class="n">Previsto vencido</th><th class="n">Pago no período</th></tr></thead>
       <tbody>${linhas.map(([fac, x]) => `<tr><td class="forte">${h(fac)}</td><td class="n">${moeda(x.aPagar)}</td><td class="n">${moeda(x.conferido)}</td>

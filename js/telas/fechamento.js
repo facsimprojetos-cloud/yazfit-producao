@@ -2,7 +2,7 @@ import { db, tem, ctx } from '../app.js';
 import { h, num, moeda, data, chip, modal, chamar, ler, cadastros, opcoes, toast, token, hojeISO, confirmar, pedirTexto } from '../util.js';
 
 // Regra (como a YAZFIT trabalha):
-//  • Retorno: paga (retornadas − defeito − conserto) × preço da parte. Defeito não é pago.
+//  • Retorno: paga (retornadas − avaria − conserto) × preço da parte. Avaria não é paga.
 //  • Conserto: vai para a aba Consertos e só é pago quando volta consertado (botão "Recebido").
 let aba = 'abertos';
 let fFac = '';
@@ -13,7 +13,7 @@ export async function render(el) {
   const cad = await cadastros(db);
   el.innerHTML = `
     <div class="cab"><div><h1>Fechamento de Facção</h1>
-      <p>Retorno = (retornadas − defeito − conserto) × preço da parte. O conserto é pago quando volta consertado.</p></div></div>
+      <p>Retorno = (retornadas − avaria − conserto) × preço da parte. O conserto é pago quando volta consertado.</p></div></div>
     <div class="abas">
       <button data-a="abertos" class="${aba === 'abertos' ? 'ativo' : ''}">A pagar</button>
       <button data-a="revisar" class="${aba === 'revisar' ? 'ativo' : ''}">Pendências</button>
@@ -60,7 +60,7 @@ export async function render(el) {
       (${moeda(emConserto.reduce((a, c) => a + Number(c.valor), 0))}). Serão pagas quando voltarem consertadas.</div>` : ''}
     <h2 style="margin-top:6px">Retornos conferidos</h2>
     <div class="tabela-wrap"><table><thead><tr>${pode ? '<th><input type="checkbox" data-todos="r"></th>' : ''}<th>Lote</th><th>Produto</th><th>Cor/Tam</th><th>Retorno</th>
-      <th class="n">Retornadas</th><th class="n">Defeito</th><th class="n">Conserto</th><th class="n">Pagas agora</th><th class="n">Preço</th><th class="n">Valor</th></tr></thead>
+      <th class="n">Retornadas</th><th class="n">Avaria</th><th class="n">Conserto</th><th class="n">Pagas agora</th><th class="n">Preço</th><th class="n">Valor</th></tr></thead>
       <tbody>${rets.map(r => {
         const ret = r.ret_cima + r.ret_baixo, def = r.def_cima + r.def_baixo, co = r.cons_cima + r.cons_baixo;
         return `<tr>${ck('r:' + r.id)}<td>${h(r.lote)}</td><td>${h(r.produto)}</td><td>${h(r.cor || '')} / ${h(r.tamanho || '')}</td><td>${data(r.data_retorno)}</td>
@@ -139,7 +139,7 @@ async function renderPendencias(alvo) {
   const [rets, cons] = await Promise.all([ler(q1), ler(q2)]);
   alvo.innerHTML = `
     <h2>Retornos com pendência</h2>
-    <div class="tabela-wrap"><table><thead><tr><th>Facção</th><th>Lote</th><th>Produto</th><th>Cor/Tam</th><th>Retorno</th><th class="n">Retornadas</th><th class="n">Defeito</th><th class="n">Conserto</th><th>Motivo</th></tr></thead>
+    <div class="tabela-wrap"><table><thead><tr><th>Facção</th><th>Lote</th><th>Produto</th><th>Cor/Tam</th><th>Retorno</th><th class="n">Retornadas</th><th class="n">Avaria</th><th class="n">Conserto</th><th>Motivo</th></tr></thead>
       <tbody>${rets.map(r => `<tr><td>${h(r.faccao)}</td><td>${h(r.lote)}</td><td>${h(r.produto)}</td><td>${h(r.cor || '')} / ${h(r.tamanho || '')}</td><td>${data(r.data_retorno)}</td>
         <td class="n">${r.ret_cima + r.ret_baixo}</td><td class="n">${r.def_cima + r.def_baixo}</td><td class="n">${r.cons_cima + r.cons_baixo}</td>
         <td>${chip(r.motivo || r.situacao, r.situacao === 'SEM VALOR' ? 'info' : 'alerta')}</td></tr>`).join('') || '<tr><td colspan="9" class="vazio">Nenhuma pendência.</td></tr>'}</tbody></table></div>
@@ -176,7 +176,7 @@ async function detalhes(p) {
     titulo: `${p.codigo} — ${p.faccao}`, largo: true,
     corpo: `<p>Pago em ${data(p.data_pagamento)} por ${h(p.responsavel)} · bruto ${moeda(p.valor_bruto)} · desconto ${moeda(p.desconto)} · <b>pago ${moeda(p.valor_pago)}</b></p>
       ${p.obs ? `<p>Obs.: ${h(p.obs)}</p>` : ''}
-      ${rets.length ? `<h3>Retornos</h3><div class="tabela-wrap"><table><thead><tr><th>Lote</th><th>Produto</th><th>Cor/Tam</th><th class="n">Retornadas</th><th class="n">Defeito</th><th class="n">Conserto</th><th class="n">Bruto</th><th class="n">Pago</th></tr></thead>
+      ${rets.length ? `<h3>Retornos</h3><div class="tabela-wrap"><table><thead><tr><th>Lote</th><th>Produto</th><th>Cor/Tam</th><th class="n">Retornadas</th><th class="n">Avaria</th><th class="n">Conserto</th><th class="n">Bruto</th><th class="n">Pago</th></tr></thead>
       <tbody>${rets.map(r => `<tr><td>${h(r.lote)}</td><td>${h(r.produto)}</td><td>${h(r.cor || '')} / ${h(r.tamanho || '')}</td><td class="n">${r.ret_cima + r.ret_baixo}</td>
         <td class="n">${r.def_cima + r.def_baixo}</td><td class="n">${r.cons_cima + r.cons_baixo}</td><td class="n">${moeda(r.valor_a_pagar)}</td><td class="n">${moeda(r.valor_pago)}</td></tr>`).join('')}</tbody></table></div>` : ''}
       ${cons.length ? `<h3 style="margin-top:12px">Consertos</h3><div class="tabela-wrap"><table><thead><tr><th>Lote</th><th>Produto</th><th>Cor/Tam</th><th>Recebido em</th><th class="n">Peças</th><th class="n">Pago</th></tr></thead>
