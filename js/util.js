@@ -40,6 +40,7 @@ export function msgErro(e) {
   const m = (e && (e.message || e.details || e.hint)) || String(e);
   if (/JWT expired/i.test(m)) return 'Sua sessão expirou. Recarregue a página e entre novamente.';
   if (/permission denied/i.test(m)) return 'Você não tem permissão para esta ação.';
+  if (/faccao_precos_faccao_id_produto_id_key/i.test(m)) return 'Essa facção já tem preço para esse produto. Edite o cadastro existente.';
   if (/duplicate key/i.test(m)) return 'Já existe um registro com esse valor.';
   return m;
 }

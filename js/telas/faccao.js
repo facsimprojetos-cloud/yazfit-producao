@@ -105,11 +105,11 @@ function cartao(e, pode, sup) {
   const corAtraso = { 'Atrasado': 'erro', 'No Prazo': 'ok', 'Entregue no prazo': 'ok', 'Entregue com atraso': 'alerta' }[e.atraso];
   return `<div class="item">
     <div class="linha1"><div><div class="tit">${h(e.produto)}</div><div class="det">${h(e.cor || '')} · ${h(e.tamanho || '')} · Lote ${h(e.lote)}</div>
-      <div class="det">Sublote ${h(e.sublote)} · Romaneio nº ${h(e.remessa_numero)}</div></div>
+      <div class="det">Sublote ${h(e.sublote)} · Romaneio nº ${h(e.remessa_numero)}</div>${e.parte && e.parte !== 'Conjunto' ? `<div style="margin-top:4px">${chip(e.parte, 'acento')}</div>` : ''}</div>
       <div style="text-align:right">${chip(e.atraso, corAtraso)}<div class="det">${chip(e.status, e.status === 'Retorno Parcial' ? 'alerta' : e.status === 'Retornou' ? 'ok' : 'info')}</div></div></div>
     <div class="nums"><div><b>${num(e.qtd)}</b><span>Enviado</span></div><div><b style="color:var(--ok)">${num(e.retornado)}</b><span>Retornado</span></div><div><b style="color:var(--alerta)">${num(e.saldo)}</b><span>Pendente</span></div></div>
     <div class="det">Envio ${data(e.data_envio)} · Previsão <b>${data(e.previsao)}</b>${e.dias_atraso > 0 ? ` · <span style="color:var(--erro)">${e.dias_atraso} dia(s) de atraso</span>` : ''}</div>
-    ${e.classificacao === 'Conjunto' ? `<div class="det">Retorno cima/baixo: ${e.ret_cima} / ${e.ret_baixo}</div>` : ''}
+    ${e.parte === 'Conjunto' ? `<div class="det">Retorno cima/baixo: ${e.ret_cima} / ${e.ret_baixo}</div>` : ''}
     ${e.def_cima + e.def_baixo ? `<div class="det">Avaria: <b>${e.def_cima + e.def_baixo}</b> peça(s)</div>` : ''}
     ${e.em_conserto || e.conserto_recebido ? `<div class="det">Conserto: ${e.em_conserto ? chip(`${e.em_conserto} em conserto`, 'alerta') : ''} ${e.conserto_recebido ? chip(`${e.conserto_recebido} recebido(s)`, 'ok') : ''}</div>` : ''}
     <div class="det">Valor: ${moeda(e.valor_total)}</div>
@@ -209,10 +209,10 @@ async function excluirRetorno(r, depois) {
 }
 
 function editarEnvio(e, depois) {
-  const conj = e.classificacao === 'Conjunto';
-  const temC = conj || e.valor_cima != null, temB = conj || e.valor_baixo != null;
+  // a parte enviada (conjunto / só cima / só baixo) não muda na edição
+  const temC = e.valor_cima != null || e.valor_baixo == null, temB = e.valor_baixo != null;
   modal({
-    titulo: `Editar envio — ${e.produto}`,
+    titulo: `Editar envio — ${e.produto}${e.parte && e.parte !== 'Conjunto' ? ` (${e.parte.toLowerCase()})` : ''}`,
     corpo: `<p>${h(e.faccao)} · ${h(e.cor || '')} · ${h(e.tamanho || '')} · sublote ${h(e.sublote)}<br>Já retornado: cima ${e.ret_cima} / baixo ${e.ret_baixo}</p>
       <div class="grade g2">
         <label class="campo">Quantidade enviada<input type="number" id="q" min="1" value="${e.qtd}"></label>

@@ -8,7 +8,7 @@ export async function imprimirRomaneio(remessaId) {
   const itens = await ler(db.from('v_envios').select('*').eq('remessa_id', remessaId).order('lote').order('sublote'));
   if (!rem) return;
   const linhas = itens.map(e => `<tr>
-    <td>${h(e.lote)}</td><td>${h(e.sublote)}</td><td>${h(e.produto)}</td><td>${h(e.cor || '')}</td><td>${h(e.tamanho || '')}</td>
+    <td>${h(e.lote)}</td><td>${h(e.sublote)}</td><td>${h(e.produto)}${e.parte && e.parte !== 'Conjunto' ? ` — <b>${h(e.parte.toUpperCase())}</b>` : ''}</td><td>${h(e.cor || '')}</td><td>${h(e.tamanho || '')}</td>
     <td style="text-align:right">${num(e.qtd)}</td>
     <td style="text-align:right">${e.valor_cima != null ? moeda(e.valor_cima) : '—'}</td>
     <td style="text-align:right">${e.valor_baixo != null ? moeda(e.valor_baixo) : '—'}</td>

@@ -38,7 +38,7 @@ export async function render(el) {
         ${itens.map(s => `<tr>
           ${aba === 'separar' && pode ? `<td><input type="checkbox" data-sel="${s.id}" ${selecionados.has(s.id) ? 'checked' : ''}></td>` : ''}
           <td class="forte">${h(s.codigo)}</td><td>${h(s.produto)}</td><td>${h(s.cor || '')}</td><td>${h(s.tamanho || '')}</td>
-          <td class="n">${num(s.qtd_cortada)}</td><td class="n forte">${num(s.qtd_saldo)}</td><td class="n">${num(s.qtd_faccao + s.qtd_interna)}</td>
+          <td class="n">${num(s.qtd_cortada)}</td><td class="n forte">${num(s.qtd_saldo)}${s.classificacao === 'Conjunto' && s.saldo_cima !== s.saldo_baixo ? `<div class="peq muted" style="font-weight:600">cima ${num(s.saldo_cima)} · baixo ${num(s.saldo_baixo)}</div>` : ''}</td><td class="n">${num(s.qtd_faccao + s.qtd_interna)}</td>
           <td>${chip(s.status_lote, COR[s.status_lote])}</td>
           ${aba === 'separar' && pode ? `<td class="n"><input class="inp num" type="number" min="1" max="${s.qtd_saldo}" data-qtd="${s.id}" value="${selecionados.get(s.id) ?? s.qtd_saldo}"></td>` : ''}
           ${sup ? `<td>${s.operacao_id ? '' : `<button class="btn peq" data-ajuste="${s.id}">Ajustar qtd</button>`}</td>` : ''}
@@ -81,42 +81,87 @@ function ajustar(s, depois) {
   });
 }
 
+const PARTES = { CONJUNTO: 'Conjunto', CIMA: 'Só cima', BAIXO: 'Só baixo' };
+const dispParte = (s, parte) => parte === 'CIMA' ? s.saldo_cima : parte === 'BAIXO' ? s.saldo_baixo : parte === 'CONJUNTO' ? Math.min(s.saldo_cima, s.saldo_baixo) : s.qtd_saldo;
+const fmtValor = (v) => v == null ? '' : String(Number(v));
+
 async function telaEnvio(itens, depois) {
   const cad = await cadastros(db);
   const previsao = new Date(Date.now() + PREVISAO_DIAS * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
   const tk = token();
+  const porId = new Map(itens.map(s => [s.id, s]));
+  const temConj = itens.some(s => s.classificacao === 'Conjunto');
   const corpo = `
     <div class="grade g2">
       <label class="campo">Facção<select id="fac">${opcoes(cad.faccoes.filter(f => f.ativo), null)}</select></label>
       <label class="campo">Previsão de retorno<input type="date" id="prev" value="${previsao}" min="${hojeISO()}"></label>
     </div>
-    <div class="tabela-wrap" style="margin-top:12px"><table>
-      <thead><tr><th>Sublote</th><th>Produto</th><th>Cor/Tam</th><th class="n">Qtd</th><th class="n">R$ cima</th><th class="n">R$ baixo</th><th class="n">Total</th></tr></thead>
+    ${temConj ? '<p class="muted peq" style="margin:8px 0 0">Conjuntos: escolha <b>Conjunto</b> para mandar as duas partes, ou <b>Só cima</b> / <b>Só baixo</b> para mandar cada parte para uma facção diferente.</p>' : ''}
+    <p class="muted peq" id="aviso-preco" style="margin:6px 0 0"></p>
+    <div class="tabela-wrap" style="margin-top:8px"><table>
+      <thead><tr><th>Sublote</th><th>Produto</th><th>Cor/Tam</th>${temConj ? '<th>Parte</th>' : ''}<th class="n">Qtd</th><th class="n">R$ cima</th><th class="n">R$ baixo</th><th class="n">Total</th></tr></thead>
       <tbody>${itens.map(s => {
         const conj = s.classificacao === 'Conjunto';
         const temC = conj || s.valor_cima != null, temB = conj || s.valor_baixo != null;
+        const parteIni = !conj ? '' : Math.min(s.saldo_cima, s.saldo_baixo) > 0 ? 'CONJUNTO' : s.saldo_cima > 0 ? 'CIMA' : 'BAIXO';
+        const max = dispParte(s, parteIni || null);
+        const q = Math.min(selecionados.get(s.id) || max, max);
         return `<tr data-id="${s.id}">
           <td>${h(s.codigo)}</td><td>${h(s.produto)}</td><td>${h(s.cor || '')} / ${h(s.tamanho || '')}</td>
-          <td class="n"><input class="inp num" type="number" min="1" max="${s.qtd_saldo}" data-campo="qtd" value="${selecionados.get(s.id) || s.qtd_saldo}"></td>
-          <td class="n">${temC || !temB ? `<input class="inp num" type="number" min="0" step="0.01" data-campo="vc" value="${s.valor_cima ?? ''}">` : '—'}</td>
-          <td class="n">${temB ? `<input class="inp num" type="number" min="0" step="0.01" data-campo="vb" value="${s.valor_baixo ?? ''}">` : '—'}</td>
+          ${temConj ? `<td>${conj ? `<select class="inp" data-campo="parte" style="min-width:150px">${Object.entries(PARTES).map(([k, r]) =>
+              `<option value="${k}" ${k === parteIni ? 'selected' : ''} ${dispParte(s, k) > 0 ? '' : 'disabled'}>${r} (${num(dispParte(s, k))})</option>`).join('')}</select>` : '—'}</td>` : ''}
+          <td class="n"><input class="inp num" type="number" min="1" max="${max}" data-campo="qtd" value="${q}"></td>
+          <td class="n">${temC || !temB ? `<input class="inp num" type="number" min="0" step="0.01" data-campo="vc" value="${fmtValor(s.valor_cima)}">` : '—'}</td>
+          <td class="n">${temB ? `<input class="inp num" type="number" min="0" step="0.01" data-campo="vb" value="${fmtValor(s.valor_baixo)}">` : '—'}</td>
           <td class="n" data-total></td></tr>`;
       }).join('')}</tbody>
-      <tfoot><tr class="grupo"><td colspan="3">Total</td><td class="n" id="tq"></td><td colspan="2"></td><td class="n" id="tv"></td></tr></tfoot></table></div>
+      <tfoot><tr class="grupo"><td colspan="${temConj ? 4 : 3}">Total</td><td class="n" id="tq"></td><td colspan="2"></td><td class="n" id="tv"></td></tr></tfoot></table></div>
     <label class="campo" style="margin-top:10px">Observação<input id="obs"></label>`;
   modal({
     titulo: 'Enviar para facção', corpo, largo: true,
     aoAbrir: (m) => {
+      const ativa = (tr, campo) => { const i = tr.querySelector(`[data-campo=${campo}]`); return i && !i.disabled ? i : null; };
+      const aplicarParte = (tr) => {
+        const sel = tr.querySelector('[data-campo=parte]'); if (!sel) return;
+        const s = porId.get(tr.dataset.id), parte = sel.value, max = dispParte(s, parte);
+        const qi = tr.querySelector('[data-campo=qtd]');
+        qi.max = max; if (+qi.value > max || !+qi.value) qi.value = max;
+        const vc = tr.querySelector('[data-campo=vc]'), vb = tr.querySelector('[data-campo=vb]');
+        if (vc) { vc.disabled = parte === 'BAIXO'; vc.style.opacity = vc.disabled ? .35 : 1; }
+        if (vb) { vb.disabled = parte === 'CIMA'; vb.style.opacity = vb.disabled ? .35 : 1; }
+      };
       const atualizar = () => {
         let tq = 0, tv = 0;
         m.querySelectorAll('tbody tr').forEach(tr => {
           const q = +tr.querySelector('[data-campo=qtd]').value || 0;
-          const vc = +(tr.querySelector('[data-campo=vc]')?.value || 0), vb = +(tr.querySelector('[data-campo=vb]')?.value || 0);
+          const vc = +(ativa(tr, 'vc')?.value || 0), vb = +(ativa(tr, 'vb')?.value || 0);
           tr.querySelector('[data-total]').textContent = moeda(q * (vc + vb)); tq += q; tv += q * (vc + vb);
         });
         m.querySelector('#tq').textContent = num(tq); m.querySelector('#tv').textContent = moeda(tv);
       };
-      m.addEventListener('input', atualizar); atualizar();
+      // Preço: tabela da facção (Cadastros > Preços por facção); se não houver, o do produto
+      const aplicarPrecos = async () => {
+        const fac = +m.querySelector('#fac').value;
+        let precos = [];
+        if (fac) precos = await ler(db.from('faccao_precos').select('produto_id,valor_cima,valor_baixo').eq('faccao_id', fac).eq('ativo', true)
+          .in('produto_id', [...new Set(itens.map(s => s.produto_id))]));
+        const mapa = new Map(precos.map(p => [p.produto_id, p]));
+        m.querySelectorAll('tbody tr').forEach(tr => {
+          const s = porId.get(tr.dataset.id), fp = mapa.get(s.produto_id);
+          const vc = tr.querySelector('[data-campo=vc]'), vb = tr.querySelector('[data-campo=vb]');
+          if (vc) vc.value = fmtValor(fp?.valor_cima ?? s.valor_cima);
+          if (vb) vb.value = fmtValor(fp?.valor_baixo ?? s.valor_baixo);
+        });
+        m.querySelector('#aviso-preco').textContent = !fac ? '' : precos.length
+          ? `Preço combinado com esta facção aplicado em ${precos.length} produto(s); os demais usam o preço do produto.`
+          : 'Esta facção não tem preço próprio cadastrado; usando o preço do produto.';
+        atualizar();
+      };
+      m.querySelectorAll('tbody tr').forEach(aplicarParte);
+      m.addEventListener('input', atualizar);
+      m.addEventListener('change', (e) => { if (e.target.matches('[data-campo=parte]')) { aplicarParte(e.target.closest('tr')); atualizar(); } });
+      m.querySelector('#fac').addEventListener('change', aplicarPrecos);
+      atualizar();
     },
     botoes: [{ texto: 'Cancelar' }, {
       texto: 'Confirmar envio', classe: 'pri', acao: async (m) => {
@@ -124,11 +169,17 @@ async function telaEnvio(itens, depois) {
         if (!fac) { toast('Selecione a facção.', 'erro'); return false; }
         const lista = [...m.querySelectorAll('tbody tr')].map(tr => {
           const vc = tr.querySelector('[data-campo=vc]'), vb = tr.querySelector('[data-campo=vb]');
-          return { sublote_id: tr.dataset.id, qtd: +tr.querySelector('[data-campo=qtd]').value,
-            valor_cima: vc && vc.value !== '' ? +vc.value : null, valor_baixo: vb && vb.value !== '' ? +vb.value : null };
+          const parte = tr.querySelector('[data-campo=parte]')?.value;
+          return { sublote_id: tr.dataset.id, qtd: +tr.querySelector('[data-campo=qtd]').value, ...(parte ? { parte } : {}),
+            valor_cima: vc && !vc.disabled && vc.value !== '' ? +vc.value : null, valor_baixo: vb && !vb.disabled && vb.value !== '' ? +vb.value : null };
         });
+        for (const x of lista) {
+          const s = porId.get(x.sublote_id), max = dispParte(s, x.parte || null);
+          if (!(x.qtd > 0 && x.qtd <= max)) { toast(`${s.codigo}: quantidade deve ser entre 1 e ${max}.`, 'erro'); return false; }
+        }
         const nomeFac = m.querySelector('#fac').selectedOptions[0].textContent;
-        if (!await confirmar('Confirmar envio', `Enviar <b>${num(lista.reduce((a, x) => a + x.qtd, 0))}</b> peças para <b>${h(nomeFac)}</b>?`)) return false;
+        const partes = lista.filter(x => x.parte && x.parte !== 'CONJUNTO').length;
+        if (!await confirmar('Confirmar envio', `Enviar <b>${num(lista.reduce((a, x) => a + x.qtd, 0))}</b> peças para <b>${h(nomeFac)}</b>?${partes ? `<br>${partes} item(ns) vão só com uma parte (cima ou baixo).` : ''}`)) return false;
         const r = await chamar(db, 'enviar_faccao', { p_faccao_id: fac, p_itens: lista, p_token: tk, p_previsao: m.querySelector('#prev').value || null, p_obs: m.querySelector('#obs').value || null });
         if (!r) return false;
         selecionados.clear();
