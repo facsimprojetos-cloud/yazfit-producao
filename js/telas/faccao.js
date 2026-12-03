@@ -63,7 +63,7 @@ export async function render(el) {
   if (aba === 'conferir') {
     alvo.innerHTML = `<div class="lista-cards">${filtrada.map(r => `<div class="item">
       <div class="linha1"><div><div class="tit">${h(r.faccao)}</div><div class="det">${h(r.produto)} · ${h(r.cor || '')} · ${h(r.tamanho || '')}</div><div class="det">Lote ${h(r.lote)} · retorno ${data(r.data_retorno)}</div></div>${chip('A conferir', 'alerta')}</div>
-      <div class="det" style="margin-top:8px">Cima: <b>${r.ret_cima}</b> (avaria ${r.def_cima}, cons. ${r.cons_cima}) · Baixo: <b>${r.ret_baixo}</b> (avaria ${r.def_baixo}, cons. ${r.cons_baixo})</div>
+      <div class="det" style="margin-top:8px">Cima: <b>${r.ret_cima}</b> (avaria ${r.def_cima}, cons. ${r.cons_cima}, LD ${r.ld_cima}) · Baixo: <b>${r.ret_baixo}</b> (avaria ${r.def_baixo}, LD ${r.ld_baixo}, cons. ${r.cons_baixo})</div>
       <div class="det">Valor calculado: <b>${moeda(r.valor_a_pagar)}</b></div>
       ${r.conserto_qtd ? `<div class="det">Conserto: ${chip(`${r.conserto_qtd} ${r.conserto_status === 'Em conserto' ? 'em conserto' : 'recebido(s)'}`, r.conserto_status === 'Em conserto' ? 'alerta' : 'ok')}</div>` : ''}
       <div class="acoes" style="margin-top:10px">${pode ? `<button class="btn pri peq" data-conf="${r.id}">Conferir</button>` : ''}
@@ -131,11 +131,12 @@ async function formRetorno(envio, ret, depois) {
   if (!e) [e] = await ler(db.from('v_envios').select('*').eq('id', ret.envio_id));
   const temC = e.valor_cima != null, temB = e.valor_baixo != null;
   const restC = e.qtd - e.ret_cima + (ret ? ret.ret_cima : 0), restB = e.qtd - e.ret_baixo + (ret ? ret.ret_baixo : 0);
-  const v = ret || { ret_cima: temC ? restC : 0, ret_baixo: temB ? restB : 0, def_cima: 0, def_baixo: 0, cons_cima: 0, cons_baixo: 0, data_retorno: hojeISO(), data_conferencia: hojeISO(), obs: '' };
+  const v = ret || { ret_cima: temC ? restC : 0, ret_baixo: temB ? restB : 0, def_cima: 0, def_baixo: 0, cons_cima: 0, cons_baixo: 0, ld_cima: 0, ld_baixo: 0, data_retorno: hojeISO(), data_conferencia: hojeISO(), obs: '' };
   const parte = (rot, k, tem, max) => tem ? `<div class="card" style="margin:0"><h3>${rot}</h3>
       <label class="campo">Retornadas (máx. ${max})<input type="number" min="0" max="${max}" name="ret_${k}" value="${v['ret_' + k]}"></label>
       <label class="campo">Avaria<input type="number" min="0" name="def_${k}" value="${v['def_' + k]}"></label>
-      <label class="campo">Para conserto<input type="number" min="0" name="cons_${k}" value="${v['cons_' + k]}"></label></div>` : '';
+      <label class="campo">Para conserto<input type="number" min="0" name="cons_${k}" value="${v['cons_' + k]}"></label>
+      <label class="campo">LD <span class="muted" style="font-weight:500">(defeito de tecido — pago à facção)</span><input type="number" min="0" name="ld_${k}" value="${v['ld_' + k] ?? 0}"></label></div>` : '';
   modal({
     titulo: ret ? 'Conferir retorno' : 'Registrar retorno', largo: true,
     corpo: `<p><b>${h(e.faccao)}</b> — ${h(e.produto)} · ${h(e.cor || '')} · ${h(e.tamanho || '')} · Lote ${h(e.lote)}<br>
@@ -146,7 +147,7 @@ async function formRetorno(envio, ret, depois) {
           <label class="campo">Data do retorno<input type="date" name="data_retorno" value="${v.data_retorno || ''}" required></label>
           <label class="campo">Data da conferência<input type="date" name="data_conferencia" value="${v.data_conferencia || ''}"></label>
         </div>
-        <p class="muted peq">Sem data de conferência o retorno fica "A conferir" e não entra no pagamento. Avaria não é paga. Conserto vai para a aba Consertos e só é pago quando voltar consertado.</p>
+        <p class="muted peq">Sem data de conferência o retorno fica "A conferir" e não entra no pagamento. Avaria não é paga. LD (defeito de tecido, ex.: fio puxado) é pago normalmente. Conserto vai para a aba Consertos e só é pago quando voltar consertado.</p>
         <label class="campo">Observações / consertos<input name="obs" value="${h(v.obs || '')}"></label>
       </form>`,
     botoes: [{ texto: 'Cancelar' }, {
@@ -155,9 +156,9 @@ async function formRetorno(envio, ret, depois) {
         const g = (n) => f[n] ? (+f[n].value || 0) : 0;
         const p = { p_data_retorno: f.data_retorno.value, p_data_conferencia: f.data_conferencia.value || null,
           p_ret_cima: g('ret_cima'), p_ret_baixo: g('ret_baixo'), p_def_cima: g('def_cima'), p_def_baixo: g('def_baixo'),
-          p_cons_cima: g('cons_cima'), p_cons_baixo: g('cons_baixo'), p_obs: f.obs.value || null };
-        if (p.p_def_cima > p.p_ret_cima || p.p_def_baixo > p.p_ret_baixo || p.p_cons_cima > p.p_ret_cima || p.p_cons_baixo > p.p_ret_baixo) {
-          toast('Avaria/conserto não pode ser maior que o retornado.', 'erro'); return false; }
+          p_cons_cima: g('cons_cima'), p_cons_baixo: g('cons_baixo'), p_ld_cima: g('ld_cima'), p_ld_baixo: g('ld_baixo'), p_obs: f.obs.value || null };
+        if (p.p_def_cima + p.p_cons_cima + p.p_ld_cima > p.p_ret_cima || p.p_def_baixo + p.p_cons_baixo + p.p_ld_baixo > p.p_ret_baixo) {
+          toast('Avaria + conserto + LD não pode ser maior que o retornado.', 'erro'); return false; }
         const r = ret ? await chamar(db, 'atualizar_retorno', { p_retorno_id: ret.id, ...p })
                       : await chamar(db, 'registrar_retorno', { p_envio_id: e.id, ...p });
         if (!r) return false;
@@ -189,9 +190,9 @@ async function historico(e, depois) {
   const rets = await ler(db.from('v_retornos').select('*').eq('envio_id', e.id).order('data_retorno'));
   modal({
     titulo: `Retornos — ${e.produto} (${e.faccao})`, largo: true,
-    corpo: `<div class="tabela-wrap"><table><thead><tr><th>Retorno</th><th>Conferência</th><th class="n">Cima</th><th class="n">Baixo</th><th class="n">Avaria</th><th class="n">Conserto</th><th class="n">Valor</th><th>Situação</th><th></th></tr></thead>
+    corpo: `<div class="tabela-wrap"><table><thead><tr><th>Retorno</th><th>Conferência</th><th class="n">Cima</th><th class="n">Baixo</th><th class="n">Avaria</th><th class="n">LD</th><th class="n">Conserto</th><th class="n">Valor</th><th>Situação</th><th></th></tr></thead>
       <tbody>${rets.map(r => `<tr><td>${data(r.data_retorno)}</td><td>${data(r.data_conferencia) || '—'}</td><td class="n">${r.ret_cima}</td><td class="n">${r.ret_baixo}</td>
-        <td class="n">${r.def_cima + r.def_baixo}</td><td class="n">${r.conserto_qtd ? chip(`${r.conserto_qtd} ${r.conserto_status === 'Em conserto' ? 'em conserto' : 'recebido'}`, r.conserto_status === 'Em conserto' ? 'alerta' : 'ok') : '—'}</td><td class="n">${moeda(r.valor_a_pagar)}</td>
+        <td class="n">${r.def_cima + r.def_baixo}</td><td class="n">${r.ld_cima + r.ld_baixo || '—'}</td><td class="n">${r.conserto_qtd ? chip(`${r.conserto_qtd} ${r.conserto_status === 'Em conserto' ? 'em conserto' : 'recebido'}`, r.conserto_status === 'Em conserto' ? 'alerta' : 'ok') : '—'}</td><td class="n">${moeda(r.valor_a_pagar)}</td>
         <td>${chip(r.situacao, r.situacao === 'PAGO' ? 'ok' : r.situacao === 'ABERTO' ? 'info' : 'alerta')}</td>
         <td>${r.situacao !== 'PAGO' ? `<div class="acoes">${pode ? `<button class="btn peq" data-edr="${r.id}">Editar</button>` : ''}${sup ? `<button class="btn peq perigo" data-exr="${r.id}">🗑</button>` : ''}</div>` : ''}</td></tr>`).join('')}</tbody></table></div>
       <p class="muted peq">Retorno pago só pode ser alterado depois de estornar o pagamento em Fechamento.</p>`,
