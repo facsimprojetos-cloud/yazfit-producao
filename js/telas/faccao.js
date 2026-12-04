@@ -13,23 +13,28 @@ export async function render(el) {
   const pode = tem('faccao');
   const sup = tem('supervisor');
   const cad = await cadastros(db);
-  let lista;
+  let lista, chegaram = [];
   if (aba === 'conferir') {
-    lista = await ler(db.from('v_retornos').select('*').eq('situacao', 'A CONFERIR').order('data_retorno'));
+    [lista, chegaram] = await Promise.all([
+      ler(db.from('v_retornos').select('*').eq('situacao', 'A CONFERIR').order('data_retorno')),
+      ler(db.from('v_envios').select('*').is('data_retorno', null).not('chegou_em', 'is', null).order('chegou_em')),
+    ]);
   } else {
     let q = db.from('v_envios').select('*').order('previsao').limit(500);
-    q = aba === 'aberto' ? q.is('data_retorno', null) : q.not('data_retorno', 'is', null).order('data_retorno', { ascending: false });
+    q = aba === 'aberto' ? q.is('data_retorno', null).is('chegou_em', null) : q.not('data_retorno', 'is', null).order('data_retorno', { ascending: false });
     lista = await ler(q);
   }
   // consertos por envio
   const consertos = new Map();
   if (aba !== 'conferir') (await ler(db.from('v_envios_consertos').select('*'))).forEach(c => consertos.set(c.envio_id, c));
   lista.forEach(x => { const c = consertos.get(x.id); x.em_conserto = c?.em_conserto || 0; x.conserto_recebido = c?.conserto_recebido || 0; });
-  const filtrada = lista.filter(x => (!fFac || String(x.faccao_id) === fFac) && (!fAtraso || x.atraso === fAtraso)
+  const passa = (x) => (!fFac || String(x.faccao_id) === fFac) && (!fAtraso || x.atraso === fAtraso)
     && (!fProd || x.produto === fProd) && (!fCor || x.cor === fCor) && (!fTam || x.tamanho === fTam)
-    && (!busca || [x.lote, x.sublote, x.produto, x.cor, x.faccao].join(' ').toLowerCase().includes(busca.toLowerCase())));
+    && (!busca || [x.lote, x.sublote, x.produto, x.cor, x.faccao].join(' ').toLowerCase().includes(busca.toLowerCase()));
+  const filtrada = lista.filter(passa);
+  const chegFiltrada = chegaram.filter(passa);
   // opções de cor/tamanho seguem o produto escolhido
-  const baseOpcoes = lista.filter(x => !fProd || x.produto === fProd);
+  const baseOpcoes = [...lista, ...chegaram].filter(x => !fProd || x.produto === fProd);
 
   el.innerHTML = `
     <div class="cab"><div><h1>Gestão de Facção</h1><p>Acompanhe o que está nas facções, registre retornos e confira.</p></div></div>
@@ -42,7 +47,7 @@ export async function render(el) {
       <label class="campo">Facção<select id="ff">${opcoes(cad.faccoes, fFac, 'nome', 'id', 'Todas')}</select></label>
       ${aba !== 'conferir' ? `<label class="campo">Prazo<select id="fa"><option value="">Todos</option>
         ${(aba === 'aberto' ? ['Atrasado', 'No Prazo'] : ['Entregue no prazo', 'Entregue com atraso']).map(s => `<option ${fAtraso === s ? 'selected' : ''}>${s}</option>`).join('')}</select></label>` : ''}
-      ${sel('fp', 'Produto', distintos(lista, 'produto'), fProd)}
+      ${sel('fp', 'Produto', distintos([...lista, ...chegaram], 'produto'), fProd)}
       ${sel('fc', 'Cor', distintos(baseOpcoes, 'cor'), fCor)}
       ${sel('ft', 'Tamanho', distintos(baseOpcoes, 'tamanho'), fTam)}
       <label class="campo">Lote / sublote<input id="fb" value="${h(busca)}" placeholder="Buscar lote…"></label>
@@ -61,14 +66,28 @@ export async function render(el) {
   const alvo = el.querySelector('#lista');
 
   if (aba === 'conferir') {
-    alvo.innerHTML = `<div class="lista-cards">${filtrada.map(r => `<div class="item">
+    const cardChegou = (e) => `<div class="item">
+      <div class="linha1"><div><div class="tit">${h(e.faccao)}</div><div class="det">${h(e.produto)} · ${h(e.cor || '')} · ${h(e.tamanho || '')}</div>
+        <div class="det">Lote ${h(e.lote)} · sublote ${h(e.sublote)} · romaneio nº ${h(e.remessa_numero)}</div>
+        ${e.parte && e.parte !== 'Conjunto' ? `<div style="margin-top:4px">${chip(e.parte, 'acento')}</div>` : ''}</div>${chip('Chegou ' + data(e.chegou_em), 'info')}</div>
+      <div class="det" style="margin-top:8px">Pendente na facção: <b>${num(e.saldo)}</b> de ${num(e.qtd)} peça(s) — falta contar e conferir.</div>
+      <div class="acoes" style="margin-top:10px">${pode ? `<button class="btn pri peq" data-regch="${e.id}">Registrar / conferir retorno</button>
+        <button class="btn peq" data-desch="${e.id}">Desfazer "chegou"</button>` : ''}</div></div>`;
+    alvo.innerHTML = `${chegFiltrada.length ? `<h2 style="margin-top:6px">Chegaram — falta registrar as quantidades</h2>
+      <div class="lista-cards">${chegFiltrada.map(cardChegou).join('')}</div>
+      <h2 style="margin-top:16px">Retornos registrados aguardando conferência</h2>` : ''}
+      <div class="lista-cards">${filtrada.map(r => `<div class="item">
       <div class="linha1"><div><div class="tit">${h(r.faccao)}</div><div class="det">${h(r.produto)} · ${h(r.cor || '')} · ${h(r.tamanho || '')}</div><div class="det">Lote ${h(r.lote)} · retorno ${data(r.data_retorno)}</div></div>${chip('A conferir', 'alerta')}</div>
       <div class="det" style="margin-top:8px">Cima: <b>${r.ret_cima}</b> (avaria ${r.def_cima}, cons. ${r.cons_cima}, LD ${r.ld_cima}) · Baixo: <b>${r.ret_baixo}</b> (avaria ${r.def_baixo}, LD ${r.ld_baixo}, cons. ${r.cons_baixo})</div>
       <div class="det">Valor calculado: <b>${moeda(r.valor_a_pagar)}</b></div>
       ${r.conserto_qtd ? `<div class="det">Conserto: ${chip(`${r.conserto_qtd} ${r.conserto_status === 'Em conserto' ? 'em conserto' : 'recebido(s)'}`, r.conserto_status === 'Em conserto' ? 'alerta' : 'ok')}</div>` : ''}
       <div class="acoes" style="margin-top:10px">${pode ? `<button class="btn pri peq" data-conf="${r.id}">Conferir</button>` : ''}
         ${sup ? `<button class="btn peq perigo" data-exret="${r.id}">🗑 Excluir</button>` : ''}</div>
-    </div>`).join('') || '<div class="vazio">Nenhum retorno aguardando conferência.</div>'}</div>`;
+    </div>`).join('') || `<div class="vazio">${chegFiltrada.length ? 'Nenhum retorno registrado aguardando conferência.' : 'Nada para conferir.'}</div>`}</div>`;
+    alvo.querySelectorAll('[data-regch]').forEach(b => b.onclick = () => formRetorno(chegFiltrada.find(e => e.id === b.dataset.regch), null, () => render(el), true));
+    alvo.querySelectorAll('[data-desch]').forEach(b => b.onclick = async () => {
+      if (await chamar(db, 'desfazer_chegada', { p_envio_id: b.dataset.desch })) { toast('Voltou para Em aberto.', 'ok'); render(el); }
+    });
     alvo.querySelectorAll('[data-conf]').forEach(b => b.onclick = () => formRetorno(null, filtrada.find(r => r.id === b.dataset.conf), () => render(el)));
     alvo.querySelectorAll('[data-exret]').forEach(b => b.onclick = () => excluirRetorno(filtrada.find(r => r.id === b.dataset.exret), () => render(el)));
     return;
@@ -83,6 +102,10 @@ export async function render(el) {
   alvo.querySelectorAll('[data-acao]').forEach(b => b.onclick = async () => {
     const e = filtrada.find(x => x.id === b.dataset.id);
     if (b.dataset.acao === 'retorno') formRetorno(e, null, () => render(el));
+    if (b.dataset.acao === 'chegou') {
+      if (await confirmar('Peças chegaram', `As peças de <b>${h(e.produto)}</b> ${h(e.cor || '')} ${h(e.tamanho || '')} (lote ${h(e.lote)}) chegaram da <b>${h(e.faccao)}</b>?<br>O envio vai para <b>Retornos a conferir</b> até as quantidades serem registradas.`, 'Chegou'))
+        if (await chamar(db, 'marcar_chegada', { p_envio_id: e.id })) { toast('Movido para Retornos a conferir.', 'ok'); render(el); }
+    }
     if (b.dataset.acao === 'finalizar') finalizar(e, () => render(el));
     if (b.dataset.acao === 'ocorrencia') {
       const t = prompt('Ocorrência:', e.ocorrencia || ''); if (t === null) return;
@@ -115,7 +138,8 @@ function cartao(e, pode, sup) {
     <div class="det">Valor: ${moeda(e.valor_total)}</div>
     ${e.ocorrencia ? `<div class="aviso-box">Ocorrência: ${h(e.ocorrencia)}</div>` : ''}
     <div class="acoes" style="margin-top:10px">
-      ${pode && !e.data_retorno ? `<button class="btn pri peq" data-acao="retorno" data-id="${e.id}">Registrar retorno</button>
+      ${pode && !e.data_retorno ? `<button class="btn acento peq" data-acao="chegou" data-id="${e.id}">📦 Chegou</button>
+        <button class="btn pri peq" data-acao="retorno" data-id="${e.id}">Registrar retorno</button>
         <button class="btn peq" data-acao="ocorrencia" data-id="${e.id}">Ocorrência</button>
         ${e.qtd_retornos > 0 ? `<button class="btn peq" data-acao="finalizar" data-id="${e.id}">Finalizar</button>` : ''}` : ''}
       ${e.qtd_retornos > 0 ? `<button class="btn peq" data-acao="historico" data-id="${e.id}">Retornos (${e.qtd_retornos})</button>` : ''}
@@ -126,12 +150,12 @@ function cartao(e, pode, sup) {
 }
 
 // envio (novo retorno) OU retorno existente (conferência/edição)
-async function formRetorno(envio, ret, depois) {
+async function formRetorno(envio, ret, depois, deChegada = false) {
   let e = envio;
   if (!e) [e] = await ler(db.from('v_envios').select('*').eq('id', ret.envio_id));
   const temC = e.valor_cima != null, temB = e.valor_baixo != null;
   const restC = e.qtd - e.ret_cima + (ret ? ret.ret_cima : 0), restB = e.qtd - e.ret_baixo + (ret ? ret.ret_baixo : 0);
-  const v = ret || { ret_cima: temC ? restC : 0, ret_baixo: temB ? restB : 0, def_cima: 0, def_baixo: 0, cons_cima: 0, cons_baixo: 0, ld_cima: 0, ld_baixo: 0, data_retorno: hojeISO(), data_conferencia: hojeISO(), obs: '' };
+  const v = ret || { ret_cima: temC ? restC : 0, ret_baixo: temB ? restB : 0, def_cima: 0, def_baixo: 0, cons_cima: 0, cons_baixo: 0, ld_cima: 0, ld_baixo: 0, data_retorno: (deChegada && e.chegou_em) || hojeISO(), data_conferencia: hojeISO(), obs: '' };
   const parte = (rot, k, tem, max) => tem ? `<div class="card" style="margin:0"><h3>${rot}</h3>
       <label class="campo">Retornadas (máx. ${max})<input type="number" min="0" max="${max}" name="ret_${k}" value="${v['ret_' + k]}"></label>
       <label class="campo">Avaria<input type="number" min="0" name="def_${k}" value="${v['def_' + k]}"></label>

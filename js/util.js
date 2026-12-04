@@ -189,10 +189,16 @@ export function imprimirEtiquetas(etiquetas, empresa) {
   setTimeout(() => window.print(), 300);
 }
 
-export function imprimirHtml(html) {
+// titulo: vira o nome sugerido ao "Salvar como PDF"
+export function imprimirHtml(html, titulo) {
   const area = document.getElementById('impressao');
   area.className = '';
   tamanhoPagina('A4');
   area.innerHTML = html;
+  const antigo = document.title;
+  if (titulo) {
+    document.title = titulo.replace(/[\\/:*?"<>|#&']/g, ' ').replace(/\s+/g, ' ').trim();
+    window.addEventListener('afterprint', () => { document.title = antigo; }, { once: true });
+  }
   setTimeout(() => window.print(), 300);
 }

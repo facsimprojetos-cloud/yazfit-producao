@@ -1,5 +1,6 @@
 import { db, tem, ctx } from '../app.js';
 import { h, num, moeda, data, chip, modal, chamar, ler, cadastros, opcoes, toast, token, hojeISO, confirmar, pedirTexto } from '../util.js';
+import { imprimirComprovantePagamento } from '../romaneio.js';
 
 // Regra (como a YAZFIT trabalha):
 //  • Retorno: paga (retornadas − avaria − conserto) × preço da parte. Avaria não é paga.  LD é pago.
@@ -127,6 +128,7 @@ function pagar(rets, cons, faccaoId, faccao, depois) {
           p_token: tk, p_valor_pago_esperado: liq, p_obs: m.querySelector('#ob').value || null, p_comprovante_url: m.querySelector('#cp').value || null });
         if (!r) return false;
         toast(`Pagamento ${r.codigo} registrado: ${moeda(r.valor_pago)}.`, 'ok'); depois();
+        if (await confirmar('Comprovante', `Gerar o PDF do pagamento para enviar à <b>${h(faccao)}</b>?<br><span class="muted peq">Na janela de impressão, escolha "Salvar como PDF".</span>`, '📄 Gerar PDF')) imprimirComprovantePagamento(r.id);
       }
     }]
   });
@@ -158,8 +160,9 @@ async function renderPagos(alvo, el) {
     <tbody>${pg.map(p => `<tr><td class="forte">${h(p.codigo)}</td><td>${data(p.data_pagamento)}</td><td>${h(p.faccao)}</td><td class="n">${p.itens}</td>
       <td class="n">${moeda(p.valor_bruto)}</td><td class="n">${moeda(p.desconto)}</td><td class="n forte">${moeda(p.valor_pago)}</td><td>${h(p.responsavel)}</td>
       <td>${p.comprovante_url ? `<a href="${h(p.comprovante_url)}" target="_blank" rel="noopener">abrir</a>` : ''}</td>
-      <td><div class="acoes"><button class="btn peq" data-det="${p.id}">Detalhes</button>${tem('supervisor') ? `<button class="btn peq perigo" data-est="${p.id}">↩ Estornar</button>` : ''}</div></td></tr>`).join('') || '<tr><td colspan="10" class="vazio">Nenhum pagamento.</td></tr>'}</tbody></table></div>`;
+      <td><div class="acoes"><button class="btn peq" data-pdf="${p.id}">📄 PDF</button><button class="btn peq" data-det="${p.id}">Detalhes</button>${tem('supervisor') ? `<button class="btn peq perigo" data-est="${p.id}">↩ Estornar</button>` : ''}</div></td></tr>`).join('') || '<tr><td colspan="10" class="vazio">Nenhum pagamento.</td></tr>'}</tbody></table></div>`;
   alvo.querySelectorAll('[data-det]').forEach(b => b.onclick = () => detalhes(pg.find(p => p.id === b.dataset.det)));
+  alvo.querySelectorAll('[data-pdf]').forEach(b => b.onclick = () => imprimirComprovantePagamento(b.dataset.pdf));
   alvo.querySelectorAll('[data-est]').forEach(b => b.onclick = async () => {
     const p = pg.find(x => x.id === b.dataset.est);
     const motivo = await pedirTexto(`Estornar pagamento ${p.codigo}`, `Estornar o pagamento de <b>${moeda(p.valor_pago)}</b> para <b>${h(p.faccao)}</b>? Os itens voltam para "A pagar".`, { botao: 'Estornar', minimo: 5 });
@@ -182,6 +185,6 @@ async function detalhes(p) {
       ${cons.length ? `<h3 style="margin-top:12px">Consertos</h3><div class="tabela-wrap"><table><thead><tr><th>Lote</th><th>Produto</th><th>Cor/Tam</th><th>Recebido em</th><th class="n">Peças</th><th class="n">Pago</th></tr></thead>
       <tbody>${cons.map(c => `<tr><td>${h(c.lote)}</td><td>${h(c.produto)}</td><td>${h(c.cor || '')} / ${h(c.tamanho || '')}</td><td>${data(c.data_recebido)}</td>
         <td class="n">${num(c.qtd)}</td><td class="n">${moeda(c.valor_pago)}</td></tr>`).join('')}</tbody></table></div>` : ''}`,
-    botoes: [{ texto: 'Fechar' }]
+    botoes: [{ texto: '📄 Gerar PDF', acao: () => { imprimirComprovantePagamento(p.id); } }, { texto: 'Fechar' }]
   });
 }

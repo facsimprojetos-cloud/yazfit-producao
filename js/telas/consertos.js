@@ -1,5 +1,6 @@
 import { db, tem } from '../app.js';
 import { h, num, moeda, data, chip, chamar, ler, toast, hojeISO, confirmar, modal } from '../util.js';
+import { imprimirRomaneioConserto } from '../romaneio.js';
 
 let aba = 'pendentes';
 
@@ -20,7 +21,9 @@ export async function render(el) {
     <div class="tabela-wrap"><table>
       <thead><tr><th>Data</th><th>Lote</th><th>Produto</th><th>Cor</th><th>Tam.</th><th class="n">Qtd</th><th>Partes</th><th class="n">Valor</th><th>Pagamento</th><th>Obs.</th><th>${aba === 'pendentes' ? '' : 'Recebido'}</th></tr></thead>
       <tbody>${[...grupos.entries()].map(([fac, itens]) => `
-        <tr class="grupo"><td colspan="11">${h(fac)} · ${num(itens.reduce((a, c) => a + c.qtd, 0))} peça(s)</td></tr>
+        <tr class="grupo"><td colspan="11"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+          <span>${h(fac)} · ${num(itens.reduce((a, c) => a + c.qtd, 0))} peça(s)</span>
+          ${aba === 'pendentes' ? `<button class="btn peq" data-rom="${h(fac)}">🖨 Romaneio de conserto</button>` : ''}</div></td></tr>
         ${itens.map(c => `<tr><td>${data(c.data)}</td><td>${h(c.lote)}</td><td>${h(c.produto)}</td><td>${h(c.cor || '')}</td><td>${h(c.tamanho || '')}</td>
           <td class="n forte">${num(c.qtd)}</td><td>${chip(c.partes || '')}</td><td class="n">${moeda(c.valor)}</td>
           <td>${chip(c.pago_no_retorno ? 'Pago no retorno' : c.situacao_pagamento === 'PAGO' ? 'Pago' : c.situacao_pagamento === 'ABERTO' ? 'A pagar' : 'Paga ao voltar',
@@ -28,6 +31,7 @@ export async function render(el) {
           <td>${aba === 'pendentes' ? (pode ? `<button class="btn pri peq" data-rec="${c.id}">Recebido</button>` : '') : `${data(c.data_recebido)} ${sup ? `<button class="btn peq" data-desf="${c.id}">Desfazer</button>` : ''}`}</td></tr>`).join('')}`).join('')
         || '<tr><td colspan="11" class="vazio">Nenhum conserto.</td></tr>'}</tbody></table></div>`;
   el.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { aba = b.dataset.a; render(el); });
+  el.querySelectorAll('[data-rom]').forEach(b => b.onclick = () => imprimirRomaneioConserto(b.dataset.rom, grupos.get(b.dataset.rom) || []));
   el.querySelectorAll('[data-desf]').forEach(b => b.onclick = async () => {
     if (!await confirmar('Desfazer recebimento', 'O conserto volta para Pendentes.', 'Desfazer')) return;
     if (await chamar(db, 'desfazer_recebimento_conserto', { p_conserto_id: b.dataset.desf })) { toast('Recebimento desfeito.', 'ok'); render(el); }
