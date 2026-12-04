@@ -220,10 +220,24 @@ function telaSemAcesso(status, email) {
           <button class="btn pri">Tornar-me administrador</button>
         </form>` : status.usuario && !status.usuario.ativo
         ? `<div class="erro-box">Seu acesso está desativado. Fale com o administrador.</div>`
-        : `<div class="aviso-box">Sua conta foi criada, mas ainda não foi liberada. Peça ao administrador para liberar seu acesso em <b>Usuários</b>.</div>`}
+        : status.solicitou
+        ? `<div class="ok-box">Pedido de acesso enviado em ${new Date(status.solicitou).toLocaleString('pt-BR')}. Aguarde o administrador liberar e entre de novo.</div>`
+        : `<div class="aviso-box">Você ainda não tem acesso a este sistema. Peça acesso abaixo; o administrador vai liberar em <b>Usuários</b>.</div>
+        <form id="f-pedir" class="grade">
+          <label class="campo">Seu nome<input name="nome" required minlength="2"></label>
+          <button class="btn pri">Solicitar acesso</button>
+        </form>`}
       <button class="btn" id="sair2" style="margin-top:10px;width:100%">Sair</button>
     </div></div>`;
   document.getElementById('sair2').onclick = async () => { await db.auth.signOut(); location.reload(); };
+  const fp = document.getElementById('f-pedir');
+  if (fp) fp.onsubmit = async (ev) => {
+    ev.preventDefault();
+    const { error } = await db.rpc('solicitar_acesso', { p_nome: new FormData(fp).get('nome') });
+    if (error) return toast(error.message, 'erro');
+    toast('Pedido enviado.', 'ok');
+    iniciar();
+  };
   const fb = document.getElementById('f-boot');
   if (fb) fb.onsubmit = async (ev) => {
     ev.preventDefault();

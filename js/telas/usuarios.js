@@ -12,11 +12,11 @@ export async function render(el) {
     chamar(db, 'contas_pendentes', {}).then(r => r || []),
   ]);
   el.innerHTML = `
-    <div class="cab"><div><h1>Usuários</h1><p>Usuário novo entra com a senha <b>123456</b> e pode trocá-la em "Minha senha", no menu. Quem cria conta na tela de login aparece em "Aguardando liberação".</p></div>
+    <div class="cab"><div><h1>Usuários</h1><p>Usuário novo entra com a senha <b>123456</b> e pode trocá-la em "Minha senha", no menu. Só aparece em "Aguardando liberação" quem pedir acesso pela tela de login deste sistema.</p></div>
       <button class="btn pri" id="novo-usuario">+ Novo usuário</button></div>
     ${pendentes.length ? `<div class="card"><h2>Aguardando liberação</h2>
-      <div class="tabela-wrap"><table><thead><tr><th>E-mail</th><th>Criada em</th><th></th></tr></thead>
-      <tbody>${pendentes.map(p => `<tr><td>${h(p.email)}</td><td>${dataHora(p.criado_em)}</td><td><button class="btn pri peq" data-lib="${p.id}">Liberar</button></td></tr>`).join('')}</tbody></table></div></div>` : ''}
+      <div class="tabela-wrap"><table><thead><tr><th>Nome</th><th>E-mail</th><th>Pedido em</th><th></th></tr></thead>
+      <tbody>${pendentes.map(p => `<tr><td>${h(p.nome || '')}</td><td>${h(p.email)}</td><td>${dataHora(p.criado_em)}</td><td><button class="btn pri peq" data-lib="${p.id}">Liberar</button></td></tr>`).join('')}</tbody></table></div></div>` : ''}
     <div class="tabela-wrap"><table><thead><tr><th>Nome</th><th>E-mail</th><th>Perfis</th><th>Status</th><th></th></tr></thead>
       <tbody>${usuarios.map(u => `<tr><td class="forte">${h(u.nome)}</td><td>${h(u.email || '')}</td><td>${u.perfis.map(p => chip(p, p === 'admin' ? 'acento' : 'info')).join(' ')}</td>
         <td>${u.ativo ? chip('Ativo', 'ok') : chip('Inativo', 'erro')}</td><td style="white-space:nowrap"><button class="btn peq" data-ed="${u.id}">Editar</button> <button class="btn peq" data-senha="${u.id}">Redefinir senha</button></td></tr>`).join('')}</tbody></table></div>`;
@@ -38,7 +38,7 @@ function form(u, pend, depois) {
     titulo: u ? `Editar ${u.nome}` : pend ? `Liberar ${pend.email}` : 'Novo usuário',
     corpo: `<form id="fu" class="grade">
       ${!u && !pend ? `<label class="campo">E-mail<input type="email" name="email" required></label>` : ''}
-      <label class="campo">Nome<input name="nome" value="${h(u?.nome || '')}" required></label>
+      <label class="campo">Nome<input name="nome" value="${h(u?.nome || pend?.nome || '')}" required></label>
       <div><b>Perfis</b>${PERFIS.map(([k, r]) => `<label style="display:block;margin:6px 0"><input type="checkbox" name="perfil" value="${k}" ${perfis.includes(k) ? 'checked' : ''}> ${r}</label>`).join('')}</div>
       ${u ? `<label><input type="checkbox" name="ativo" ${u.ativo ? 'checked' : ''}> Acesso ativo</label>` : ''}
     </form>`,
