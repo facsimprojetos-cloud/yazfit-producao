@@ -84,7 +84,7 @@ function cartao(c, pode, sup) {
   const cores = (c.cores || []).map(x => `${h(x.cor)} <b>${x.folhas}</b>`).join(' · ');
   const tams = (c.tamanhos || []).map(x => `${h(x.tamanho)} <b>${x.riscos}</b>`).join(' · ');
   const aberto = ['Liberado para Corte', 'Em Espera na Calandra', 'Em Calandra'].includes(c.status);
-  const chave = semAcento([c.lote, c.produto, c.status, c.tipo_calandra, c.obs, ...(c.cores || []).map(x => x.cor), ...(c.tamanhos || []).map(x => x.tamanho)].join(' '));
+  const chave = semAcento([c.lote, c.ref_molde, c.produto, c.status, c.tipo_calandra, c.obs, ...(c.cores || []).map(x => x.cor), ...(c.tamanhos || []).map(x => x.tamanho)].join(' '));
   return `<div class="item" data-busca="${h(chave)}">
     <div class="linha1"><div><div class="tit">Lote ${h(c.lote)}</div><div class="det">${h(c.produto)} · ${data(c.data)}</div></div>
       ${chip(c.status, COR_STATUS[c.status])}</div>
@@ -92,6 +92,7 @@ function cartao(c, pode, sup) {
     <div class="det" style="margin-top:6px">Folhas: ${cores}</div>
     <div class="det">Riscos: ${tams}</div>
     <div class="det">Previsto: <b>${num(c.total_pecas_previsto)}</b> peças</div>
+    ${c.ref_molde ? `<div class="det">Ref. modelagem: <b>${h(c.ref_molde)}</b></div>` : ''}
     ${c.obs ? `<div class="det">Obs.: ${h(c.obs)}</div>` : ''}
     <div class="acoes" style="margin-top:10px">
       ${pode && c.status === 'Liberado para Corte' ? `<button class="btn pri peq" data-acao="confirmar" data-id="${c.id}">✂️ Cortar</button>` : ''}
@@ -127,6 +128,7 @@ function formCorte(cad, c, depois) {
         <label class="campo">Calandra<select name="tipo" ${editar ? 'disabled' : ''}>
           ${['CORTE CEGO', 'PEÇA A PEÇA', 'TECIDO CORRIDO'].map(t => `<option ${c?.tipo_calandra === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       </div>
+      <label class="campo">Referência da modelagem / molde<input name="ref_molde" maxlength="80" placeholder="Ex.: REF 1001 / matriz OP 197" value="${h(c?.ref_molde || '')}"></label>
       <div><h3>Cores e folhas</h3><div class="grade-corte" id="cores">${(c?.cores?.length ? c.cores : [{}]).map(v => linhaCor(cad, v)).join('')}</div>
         <button type="button" class="btn peq" id="add-cor" style="margin-top:6px">+ Cor</button></div>
       <div><h3>Tamanhos e riscos</h3><div class="grade-corte" id="tams">${(c?.tamanhos?.length ? c.tamanhos : [{}]).map(v => linhaTam(cad, v)).join('')}</div>
@@ -159,10 +161,10 @@ function formCorte(cad, c, depois) {
         const nomeProd = semAcento(f.produto.value.trim());
         const prod = cad.produtos.find(p => (p.ativo || p.id === c?.produto_id) && semAcento(p.nome) === nomeProd);
         if (!prod) { toast('Produto não encontrado. Escolha um da lista.', 'erro'); f.produto.focus(); return false; }
-        const produto = prod.id, obs = f.obs.value || null;
+        const produto = prod.id, obs = f.obs.value || null, refMolde = f.ref_molde.value.trim() || null;
         const r = editar
-          ? await chamar(db, 'editar_corte', { p_corte_id: c.id, p_produto_id: produto, p_cores: cores, p_tamanhos: tamanhos, p_obs: obs })
-          : await chamar(db, 'criar_corte', { p_produto_id: produto, p_tipo_calandra: f.tipo.value, p_cores: cores, p_tamanhos: tamanhos, p_obs: obs });
+          ? await chamar(db, 'editar_corte', { p_corte_id: c.id, p_produto_id: produto, p_cores: cores, p_tamanhos: tamanhos, p_obs: obs, p_ref_molde: refMolde })
+          : await chamar(db, 'criar_corte', { p_produto_id: produto, p_tipo_calandra: f.tipo.value, p_cores: cores, p_tamanhos: tamanhos, p_obs: obs, p_ref_molde: refMolde });
         if (!r) return false;
         toast(editar ? 'Pedido atualizado.' : 'Pedido criado.', 'ok'); depois();
       }

@@ -1,5 +1,5 @@
 import { db, tem } from '../app.js';
-import { h, moeda, chip, modal, ler, toast, msgErro, limparCache, formDados, confirmar, cadastros } from '../util.js';
+import { h, num, moeda, chip, modal, ler, toast, msgErro, limparCache, formDados, confirmar, cadastros } from '../util.js';
 
 const TABELAS = {
   produtos: { nome: 'Produtos', ordem: 'nome', campos: [
@@ -30,6 +30,16 @@ const TABELAS = {
   cores: { nome: 'Cores', ordem: 'nome', campos: [{ k: 'nome', r: 'Cor', req: true }], colunas: (x) => [h(x.nome)], cab: ['Cor'] },
   tamanhos: { nome: 'Tamanhos', ordem: 'ordem', campos: [{ k: 'nome', r: 'Tamanho', req: true }, { k: 'ordem', r: 'Ordem de exibição', tipo: 'number' }],
     colunas: (x) => [h(x.nome), x.ordem], cab: ['Tamanho', 'Ordem'] },
+  prod_metas: { nome: 'Metas de produção', ordem: 'operacao', fixo: true,
+    descricao: 'Metas do apontamento por hora. Meta por hora = quanto cada operador deve fazer em 1 hora (base da % de eficiência). Meta do dia = total do setor no dia (contagem regressiva do quadro; na Dobra + Embalo é o total da produção). Horário = primeira e última hora de trabalho.',
+    campos: [
+      { k: 'meta_hora', r: 'Meta por operador por hora (peças)', tipo: 'number' },
+      { k: 'meta_dia', r: 'Meta do dia do setor (peças)', tipo: 'number' },
+      { k: 'hora_inicio', r: 'Início do expediente (hora, ex.: 7)', tipo: 'number' },
+      { k: 'hora_fim', r: 'Fim do expediente (hora, ex.: 17)', tipo: 'number' },
+    ],
+    colunas: (x) => [h(x.nome), num(x.meta_hora), num(x.meta_dia), `${x.hora_inicio}h às ${x.hora_fim}h`],
+    cab: ['Operação', 'Meta por hora (por operador)', 'Meta do dia (setor)', 'Horário'] },
   operadores: { nome: 'Operadores', ordem: 'nome', campos: [{ k: 'nome', r: 'Nome', req: true }, { k: 'setor', r: 'Setor' }],
     colunas: (x) => [h(x.nome), h(x.setor || '')], cab: ['Nome', 'Setor'] },
 };
@@ -48,14 +58,14 @@ export async function render(el) {
   if (aba === 'faccao_precos') lista.sort((a, b) => nomeFk(cad, 'faccoes', a.faccao_id).localeCompare(nomeFk(cad, 'faccoes', b.faccao_id)) || nomeFk(cad, 'produtos', a.produto_id).localeCompare(nomeFk(cad, 'produtos', b.produto_id)));
   el.innerHTML = `
     <div class="cab"><div><h1>Cadastros</h1><p>${admin ? 'Você pode incluir e alterar cadastros.' : 'Consulta (sem permissão de edição).'}</p></div>
-      ${admin ? `<button class="btn acento" id="novo">+ Novo</button>` : ''}</div>
+      ${admin && !t.fixo ? `<button class="btn acento" id="novo">+ Novo</button>` : ''}</div>
     <div class="abas">${Object.entries(TABELAS).map(([k, v]) => `<button data-a="${k}" class="${aba === k ? 'ativo' : ''}">${v.nome}</button>`).join('')}</div>
     ${t.descricao ? `<p class="muted peq" style="margin:0 0 8px">${t.descricao}</p>` : ''}
     ${aba === 'faccao_precos' ? `<div class="filtros"><label class="campo" style="max-width:320px">Facção<select id="ffac"><option value="">Todas</option>${cad.faccoes.filter(f => f.ativo).map(f => `<option value="${f.id}" ${String(f.id) === filtroFac ? 'selected' : ''}>${h(f.nome)}</option>`).join('')}</select></label></div>` : ''}
     <label class="peq"><input type="checkbox" id="inat" ${mostrarInativos ? 'checked' : ''}> mostrar inativos</label>
     <div class="tabela-wrap" style="margin-top:8px"><table><thead><tr>${t.cab.map(c => `<th>${c}</th>`).join('')}<th>Status</th>${admin ? '<th></th>' : ''}</tr></thead>
       <tbody>${lista.map(x => `<tr>${t.colunas(x, cad).map(c => `<td>${c}</td>`).join('')}<td>${x.ativo ? chip('Ativo', 'ok') : chip('Inativo', 'erro')}</td>
-        ${admin ? `<td><div class="acoes"><button class="btn peq" data-ed="${x.id}">Editar</button><button class="btn peq perigo" data-del="${x.id}">🗑</button></div></td>` : ''}</tr>`).join('') || '<tr><td colspan="9" class="vazio">Nenhum registro.</td></tr>'}</tbody></table></div>`;
+        ${admin ? `<td><div class="acoes"><button class="btn peq" data-ed="${x.id}">Editar</button>${t.fixo ? '' : `<button class="btn peq perigo" data-del="${x.id}">🗑</button>`}</div></td>` : ''}</tr>`).join('') || '<tr><td colspan="9" class="vazio">Nenhum registro.</td></tr>'}</tbody></table></div>`;
   el.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { aba = b.dataset.a; render(el); });
   el.querySelector('#ffac')?.addEventListener('change', (e) => { filtroFac = e.target.value; render(el); });
   el.querySelector('#inat').onchange = (e) => { mostrarInativos = e.target.checked; render(el); };
