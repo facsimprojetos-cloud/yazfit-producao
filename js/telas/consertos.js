@@ -38,15 +38,30 @@ export async function render(el) {
   });
   el.querySelectorAll('[data-rec]').forEach(b => b.onclick = () => {
     const c = lista.find(x => x.id === b.dataset.rec);
+    const campoQtd = (rot, k, max) => max > 0 ? `<label class="campo">${rot} — peças OK (de ${max})<input type="number" id="q_${k}" min="0" max="${max}" value="${max}"></label>` : '';
     modal({
       titulo: 'Conserto recebido',
       corpo: `<p><b>${num(c.qtd)}</b> peça(s) de <b>${h(c.produto)}</b> ${h(c.cor || '')} ${h(c.tamanho || '')} — ${h(c.faccao)}</p>
+        <div class="grade ${c.cons_cima > 0 && c.cons_baixo > 0 ? 'g2' : ''}">${campoQtd('Parte de cima', 'c', c.cons_cima)}${campoQtd('Parte de baixo', 'b', c.cons_baixo)}</div>
+        <p class="muted peq" id="saldo-info">Recebendo tudo.</p>
         <label class="campo">Data do recebimento<input type="date" id="dt" value="${hojeISO()}" max="${hojeISO()}"></label>`,
+      aoAbrir: (m) => {
+        const info = () => {
+          const rc = +(m.querySelector('#q_c')?.value || 0), rb = +(m.querySelector('#q_b')?.value || 0);
+          const saldo = (c.cons_cima - rc) + (c.cons_baixo - rb);
+          m.querySelector('#saldo-info').innerHTML = saldo > 0 ? `Recebimento parcial: <b>${num(rc + rb)}</b> peça(s) agora; <b>${num(saldo)}</b> fica(m) pendente(s) para receber depois.` : 'Recebendo tudo.';
+        };
+        m.addEventListener('input', info); info();
+      },
       botoes: [{ texto: 'Cancelar' }, { texto: 'Confirmar recebimento', classe: 'pri', acao: async (m) => {
         const dt = m.querySelector('#dt').value;
         if (!dt) { toast('Informe a data.', 'erro'); return false; }
-        if (!await chamar(db, 'receber_conserto', { p_conserto_id: c.id, p_data: dt })) return false;
-        toast('Conserto recebido. Já está disponível para pagamento no Fechamento.', 'ok'); render(el);
+        const rc = m.querySelector('#q_c') ? +m.querySelector('#q_c').value : 0, rb = m.querySelector('#q_b') ? +m.querySelector('#q_b').value : 0;
+        if (rc < 0 || rb < 0 || rc > c.cons_cima || rb > c.cons_baixo) { toast('Quantidade maior que a pendente.', 'erro'); return false; }
+        if (rc + rb === 0) { toast('Informe quantas peças voltaram OK.', 'erro'); return false; }
+        const r = await chamar(db, 'receber_conserto', { p_conserto_id: c.id, p_data: dt, p_cima: rc, p_baixo: rb });
+        if (!r) return false;
+        toast(r.saldo > 0 ? `Recebidas ${num(r.recebido)} peça(s); ${num(r.saldo)} continua(m) pendente(s).` : 'Conserto recebido. Já está disponível para pagamento no Fechamento.', 'ok'); render(el);
       } }]
     });
   });

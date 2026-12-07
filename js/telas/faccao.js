@@ -166,6 +166,10 @@ async function formRetorno(envio, ret, depois, deChegada = false) {
     corpo: `<p><b>${h(e.faccao)}</b> — ${h(e.produto)} · ${h(e.cor || '')} · ${h(e.tamanho || '')} · Lote ${h(e.lote)}<br>
         Enviado <b>${num(e.qtd)}</b> · já retornado ${temC && temB ? `cima ${e.ret_cima} / baixo ${e.ret_baixo}` : num(e.retornado)}</p>
       <form id="fr" class="grade">
+        ${!ret ? `<div class="abas" id="modo-rec" style="margin:0">
+          <button type="button" data-modo="total" class="ativo">Recebimento total</button>
+          <button type="button" data-modo="parcial">Recebimento parcial</button></div>
+          <p class="muted peq" id="modo-info" style="margin:0">Recebendo todas as peças pendentes.</p>` : ''}
         <div class="grade ${temC && temB ? 'g2' : ''}">${parte('Parte de cima', 'cima', temC, restC)}${parte('Parte de baixo', 'baixo', temB, restB)}</div>
         <div class="grade g2">
           <label class="campo">Data do retorno<input type="date" name="data_retorno" value="${v.data_retorno || ''}" required></label>
@@ -174,6 +178,24 @@ async function formRetorno(envio, ret, depois, deChegada = false) {
         <p class="muted peq">Sem data de conferência o retorno fica "A conferir" e não entra no pagamento. Avaria não é paga. LD (defeito de tecido, ex.: fio puxado) é pago normalmente. Conserto vai para a aba Consertos e só é pago quando voltar consertado.</p>
         <label class="campo">Observações / consertos<input name="obs" value="${h(v.obs || '')}"></label>
       </form>`,
+    aoAbrir: (m) => {
+      const f = m.querySelector('#fr'), info = m.querySelector('#modo-info');
+      if (!info) return;
+      const atual = () => {
+        const fc = temC ? restC - (+f.ret_cima.value || 0) : 0, fb = temB ? restB - (+f.ret_baixo.value || 0) : 0;
+        const falta = Math.max(fc, fb);
+        info.innerHTML = falta > 0 ? `Recebimento parcial: <b>${num(falta)}</b> peça(s) continuam na facção (o envio volta para "Em aberto").` : 'Recebendo todas as peças pendentes.';
+      };
+      m.querySelectorAll('[data-modo]').forEach(b => b.onclick = () => {
+        m.querySelectorAll('[data-modo]').forEach(x => x.classList.toggle('ativo', x === b));
+        const parcial = b.dataset.modo === 'parcial';
+        if (f.ret_cima) f.ret_cima.value = parcial ? '' : restC;
+        if (f.ret_baixo) f.ret_baixo.value = parcial ? '' : restB;
+        if (parcial) (f.ret_cima || f.ret_baixo).focus();
+        atual();
+      });
+      f.addEventListener('input', atual);
+    },
     botoes: [{ texto: 'Cancelar' }, {
       texto: ret ? 'Salvar conferência' : 'Registrar', classe: 'pri', acao: async (m) => {
         const f = m.querySelector('#fr'); if (!f.reportValidity()) return false;
@@ -186,7 +208,8 @@ async function formRetorno(envio, ret, depois, deChegada = false) {
         const r = ret ? await chamar(db, 'atualizar_retorno', { p_retorno_id: ret.id, ...p })
                       : await chamar(db, 'registrar_retorno', { p_envio_id: e.id, ...p });
         if (!r) return false;
-        toast('Retorno salvo.', 'ok'); depois();
+        const falta = Math.max(temC ? restC - p.p_ret_cima : 0, temB ? restB - p.p_ret_baixo : 0);
+        toast(!ret && falta > 0 ? `Retorno parcial salvo. Faltam ${num(falta)} peça(s) — o envio continua em aberto.` : 'Retorno salvo.', 'ok'); depois();
       }
     }]
   });
