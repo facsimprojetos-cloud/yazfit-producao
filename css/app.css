@@ -175,3 +175,31 @@ tr.grupo td{background:#f3f4f6;font-weight:800}
 .romaneio .confs h3{font-size:10pt;margin:0 0 1mm}
 .romaneio .confs td{height:7mm}
 .romaneio td.destaque{font-size:13pt;font-weight:900;text-transform:uppercase}
+
+/* BI Produção | Yazfit (mesma tela da Fênix) */
+.bi-topo{display:flex;justify-content:space-between;align-items:center;background:#db2777;color:#fff;border-radius:14px;padding:14px 18px;margin-bottom:12px}
+.bi-topo h1{margin:0;font-size:1.4rem;color:#fff}.bi-topo p{margin:2px 0 0;font-size:.85rem;opacity:.9}
+.bi-pills{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.bi-pill{border:1px solid #f9a8d4;background:#fff;color:#9d174d;border-radius:999px;padding:6px 12px;font-weight:700;font-size:.8rem;cursor:pointer}
+.bi-pill.ativo{background:#db2777;color:#fff;border-color:#db2777}
+.bi-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:10px 0}
+.bi-card{background:#fff;border:1px solid #fbcfe8;border-radius:14px;padding:12px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.bi-kpi-rot{font-size:.72rem;text-transform:uppercase;letter-spacing:.04em;color:#78716c;font-weight:700}
+.bi-kpi{font-size:1.7rem;font-weight:800}
+.bi-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;margin-top:8px}
+.bi-grid .bi-card{display:flex;flex-direction:column;gap:8px}
+.bi-grade-cab{display:flex;justify-content:space-between;align-items:center;background:#fdf2f8;border:1px solid #fbcfe8;border-radius:10px;padding:6px 10px;font-weight:700;color:#9d174d}
+.bi-grade{background:#db2777;color:#fff;border-radius:8px;padding:2px 10px;margin-right:8px}
+.bi-tam{background:#fce7f3;color:#9d174d;border-radius:6px;padding:1px 6px;font-size:.75rem}
+.bi-nums{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center;background:#fafaf9;border-radius:10px;padding:6px}
+.bi-nums small{display:block;color:#78716c;font-size:.7rem}.bi-nums b{font-size:1.15rem}
+body.modo-apresentacao .lateral,body.modo-apresentacao .topo-mobile{display:none!important}
+body.modo-apresentacao .layout{display:block}
+body.modo-apresentacao .conteudo{padding:14px 22px 30px;max-width:none}
+body.modo-apresentacao .bi-topo{padding:16px 22px}
+body.modo-apresentacao .bi-topo h1{font-size:1.8rem}
+body.modo-apresentacao .bi-kpis{grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+body.modo-apresentacao .bi-kpi{font-size:2.3rem}
+body.modo-apresentacao .bi-kpi-rot{font-size:.8rem}
+body.modo-apresentacao .bi-grid{grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+body.modo-apresentacao .bi-nums b{font-size:1.35rem}

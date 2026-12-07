@@ -1,7 +1,7 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { SUPABASE_URL, SUPABASE_KEY, SCHEMA, EMPRESA } from './config.js';
 // Versão publicada: muda a cada atualização para o navegador não usar telas antigas do cache
-const VERSAO = '202611122145'; // atualizar a cada publicação
+const VERSAO = '202612070821'; // atualizar a cada publicação
 import { h, toast, modal } from './util.js';
 
 // Chegou pelo link de "Esqueci minha senha" do e-mail?
@@ -22,6 +22,7 @@ export function tem(perfil) {
 const ROTAS = [
   { grupo: 'Início' },
   { hash: '#/painel', nome: 'Painel', ico: '📊', modulo: 'painel' },
+  { hash: '#/bi', nome: 'BI Produção', ico: '📈', modulo: 'bi' },
   { grupo: 'Separação' },
   { hash: '#/corte', nome: '1 - Pedido de Corte', ico: '✂️', modulo: 'corte' },
   { hash: '#/lotes', nome: '2 - Lotes de Produção', ico: '📦', modulo: 'lotes' },
@@ -81,6 +82,7 @@ function montarLayout() {
 let navSeq = 0;
 async function navegar() {
   const hash = location.hash || '#/painel';
+  document.body.classList.toggle('modo-apresentacao', hash.startsWith('#/bi-apresentacao'));
   const rota = ROTAS.find(r => r.hash && hash.startsWith(r.hash)) || ROTAS[1];
   document.querySelectorAll('.menu a').forEach(a => a.classList.toggle('ativo', a.dataset.hash === rota.hash));
   const el = document.getElementById('conteudo');
