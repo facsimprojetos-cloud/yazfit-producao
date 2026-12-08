@@ -14,6 +14,7 @@ export async function imprimirRomaneio(remessaId) {
     <td style="text-align:right">${e.valor_baixo != null ? moeda(e.valor_baixo) : '—'}</td>
     <td style="text-align:right">${moeda(e.valor_total)}</td></tr>`).join('');
   const lotes = [...new Set(itens.map(e => e.lote).filter(Boolean))];
+  rem.os = rem.os || [...new Set(itens.map(e => e.os).filter(Boolean))].join(', ');
   const conf = (titulo) => `<div><h3>${titulo}</h3><table><thead><tr><th>Parte</th><th>Quantidade</th><th>Avaria</th><th>Conserto</th></tr></thead>
     <tbody><tr><td>Cima</td><td></td><td></td><td></td></tr><tr><td>Baixo</td><td></td><td></td><td></td></tr></tbody></table>
     <div style="margin-top:2mm">Conferido por: ____________________ Data: ___/___/____</div></div>`;

@@ -130,6 +130,7 @@ tr.grupo td{background:#f3f4f6;font-weight:800}
 /* Grade cor x tamanho */
 .grade-corte{display:grid;gap:8px}
 .linha-grade{display:grid;grid-template-columns:1fr 110px 40px;gap:8px;align-items:end}
+.linha-grade[data-tipo=cor]{grid-template-columns:1fr 100px 90px 40px}
 
 /* Impressão */
 #impressao{display:none}

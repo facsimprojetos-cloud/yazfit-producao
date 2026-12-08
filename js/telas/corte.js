@@ -61,7 +61,7 @@ export async function render(el) {
     if (b.dataset.acao === 'confirmar') telaConfirmar(c, () => render(el));
     if (b.dataset.acao === 'etiquetas') {
       const { data: r } = await db.from('cortes').select('etiquetas').eq('id', c.id).single();
-      if (r?.etiquetas?.length) imprimirEtiquetas(r.etiquetas, EMPRESA); else toast('Sem etiquetas salvas.', 'erro');
+      if (r?.etiquetas?.length) imprimirEtiquetas(r.etiquetas.map(e => ({ op: c.os, ...e })), EMPRESA); else toast('Sem etiquetas salvas.', 'erro');
     }
     if (b.dataset.acao === 'estornar') {
       const motivo = await pedirTexto(`Estornar corte do lote ${c.lote}`,
@@ -81,12 +81,12 @@ export async function render(el) {
 }
 
 function cartao(c, pode, sup) {
-  const cores = (c.cores || []).map(x => `${h(x.cor)} <b>${x.folhas}</b>`).join(' · ');
+  const cores = (c.cores || []).map(x => `${h(x.cor)} <b>${x.folhas}</b>${x.rolos ? ` <span class="muted">(${num(x.rolos, x.rolos % 1 ? 1 : 0)} rolo${x.rolos == 1 ? '' : 's'})</span>` : ''}`).join(' · ');
   const tams = (c.tamanhos || []).map(x => `${h(x.tamanho)} <b>${x.riscos}</b>`).join(' · ');
   const aberto = ['Liberado para Corte', 'Em Espera na Calandra', 'Em Calandra'].includes(c.status);
-  const chave = semAcento([c.lote, c.ref_molde, c.produto, c.status, c.tipo_calandra, c.obs, ...(c.cores || []).map(x => x.cor), ...(c.tamanhos || []).map(x => x.tamanho)].join(' '));
+  const chave = semAcento([c.lote, c.os ? 'os ' + c.os : '', c.ref_molde, c.produto, c.status, c.tipo_calandra, c.obs, ...(c.cores || []).map(x => x.cor), ...(c.tamanhos || []).map(x => x.tamanho)].join(' '));
   return `<div class="item" data-busca="${h(chave)}">
-    <div class="linha1"><div><div class="tit">Lote ${h(c.lote)}</div><div class="det">${h(c.produto)} · ${data(c.data)}</div></div>
+    <div class="linha1"><div><div class="tit">${c.os ? `OS ${h(c.os)} · ` : ''}Lote ${h(c.lote)}</div><div class="det">${h(c.produto)} · ${data(c.data)}</div></div>
       ${chip(c.status, COR_STATUS[c.status])}</div>
     <div class="det" style="margin-top:8px">${chip(c.tipo_calandra, 'acento')}</div>
     <div class="det" style="margin-top:6px">Folhas: ${cores}</div>
@@ -109,6 +109,7 @@ function linhaCor(cad, v = {}) {
   return `<div class="linha-grade" data-tipo="cor">
     <label class="campo">Cor<select name="cor">${opcoes(cad.cores.filter(c => c.ativo || c.id === v.cor_id), v.cor_id)}</select></label>
     <label class="campo">Folhas<input type="number" name="folhas" min="1" step="1" value="${h(v.folhas ?? '')}" required></label>
+    <label class="campo">Rolos<input type="number" name="rolos" min="0" step="0.5" value="${h(v.rolos ?? '')}" placeholder="—"></label>
     <button type="button" class="btn peq perigo" data-remove>×</button></div>`;
 }
 function linhaTam(cad, v = {}) {
@@ -129,7 +130,7 @@ function formCorte(cad, c, depois) {
           ${['CORTE CEGO', 'PEÇA A PEÇA', 'TECIDO CORRIDO'].map(t => `<option ${c?.tipo_calandra === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       </div>
       <label class="campo">Referência da modelagem / molde<input name="ref_molde" maxlength="80" placeholder="Ex.: REF 1001 / matriz OP 197" value="${h(c?.ref_molde || '')}"></label>
-      <div><h3>Cores e folhas</h3><div class="grade-corte" id="cores">${(c?.cores?.length ? c.cores : [{}]).map(v => linhaCor(cad, v)).join('')}</div>
+      <div><h3>Cores, folhas e rolos</h3><div class="grade-corte" id="cores">${(c?.cores?.length ? c.cores : [{}]).map(v => linhaCor(cad, v)).join('')}</div>
         <button type="button" class="btn peq" id="add-cor" style="margin-top:6px">+ Cor</button></div>
       <div><h3>Tamanhos e riscos</h3><div class="grade-corte" id="tams">${(c?.tamanhos?.length ? c.tamanhos : [{}]).map(v => linhaTam(cad, v)).join('')}</div>
         <button type="button" class="btn peq" id="add-tam" style="margin-top:6px">+ Tamanho</button></div>
@@ -154,7 +155,7 @@ function formCorte(cad, c, depois) {
       texto: editar ? 'Salvar' : 'Criar pedido', classe: 'pri', acao: async (m) => {
         const f = m.querySelector('#fc');
         if (!f.reportValidity()) return false;
-        const cores = [...m.querySelectorAll('#cores > div')].map(d => ({ cor_id: +d.querySelector('[name=cor]').value, folhas: +d.querySelector('[name=folhas]').value }));
+        const cores = [...m.querySelectorAll('#cores > div')].map(d => ({ cor_id: +d.querySelector('[name=cor]').value, folhas: +d.querySelector('[name=folhas]').value, rolos: +d.querySelector('[name=rolos]').value || null }));
         const tamanhos = [...m.querySelectorAll('#tams > div')].map(d => ({ tamanho_id: +d.querySelector('[name=tam]').value, riscos: +d.querySelector('[name=riscos]').value }));
         if (cores.some(x => !x.cor_id) || tamanhos.some(x => !x.tamanho_id)) { toast('Selecione todas as cores e tamanhos.', 'erro'); return false; }
         if (new Set(cores.map(x => x.cor_id)).size !== cores.length || new Set(tamanhos.map(x => x.tamanho_id)).size !== tamanhos.length) { toast('Cor ou tamanho repetido.', 'erro'); return false; }
@@ -206,7 +207,7 @@ function telaConfirmar(c, depois) {
         const r = await chamar(db, 'confirmar_corte', { p_corte_id: c.id, p_ajustes: ajustes });
         if (!r) return false;
         toast(r.mensagem, 'ok'); depois();
-        if (r.etiquetas?.length && await confirmar('Etiquetas', `${r.etiquetas.length} etiquetas prontas. Imprimir agora?`, 'Imprimir')) imprimirEtiquetas(r.etiquetas, EMPRESA);
+        if (r.etiquetas?.length && await confirmar('Etiquetas', `${r.etiquetas.length} etiquetas prontas. Imprimir agora?`, 'Imprimir')) imprimirEtiquetas(r.etiquetas.map(e => ({ op: c.os, ...e })), EMPRESA);
       }
     }]
   });
