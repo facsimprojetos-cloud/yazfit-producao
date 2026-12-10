@@ -105,16 +105,33 @@ export async function imprimirOP(os, corteId) {
   if (!cortes.length) return;
   const caixa = '<span style="display:inline-block;width:3.5mm;height:3.5mm;border:1px solid #000;margin-right:2mm;vertical-align:-0.5mm"></span>';
   const emissao = data(cortes.map(c => c.data).sort()[0]);
-  const blocos = cortes.map(c => {
+  const conferencia = `<div style="border:1.5px solid #000;padding:3mm;margin-top:4mm">
+      <b>CONFERÊNCIA ANTES E DURANTE O CORTE</b>
+      <div style="margin-top:2mm;line-height:1.9">
+        ${caixa}Molde e peça piloto conferidos; grade correta<br>
+        ${caixa}Mini-matriz impressa e matriz aprovada<br>
+        ${caixa}Matriz salva no computador com OP, referência do molde e grade<br>
+        ${caixa}Cor, lote e largura do tecido conferidos
+      </div>
+    </div>`;
+  // uma folha por produto (cada produto = um lote da OP)
+  const paginas = cortes.map((c, i) => {
     const cores = c.cores || [], tams = c.tamanhos || [];
     const folhas = cores.reduce((a, x) => a + (x.folhas || 0), 0), riscos = tams.reduce((a, x) => a + (x.riscos || 0), 0);
     const rolos = cores.reduce((a, x) => a + (Number(x.rolos) || 0), 0);
-    return `<div style="border:1.5px solid #000;padding:3mm;margin-top:4mm;break-inside:avoid">
+    return `<div class="romaneio" style="${i < cortes.length - 1 ? 'page-break-after:always;break-after:page' : ''}">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start">
+      <div><h1>${h(EMPRESA)} — ORDEM DE PRODUÇÃO – CORTE</h1>
+        <div style="font-size:13pt">OP nº <b>${h(os || '—')}</b>${cortes.length > 1 ? ` <span style="font-size:10pt">· folha ${i + 1} de ${cortes.length}</span>` : ''}</div></div>
+      <div style="text-align:right">Data de emissão: <b>${data(c.data)}</b><br>Data prevista: ___/___/____</div>
+    </div>
+    <div style="margin-top:2mm">Responsável pelo corte: ______________________________ &nbsp; Aprovado por: ____________________</div>
+    <div style="border:1.5px solid #000;padding:3mm;margin-top:4mm">
       <div style="display:flex;justify-content:space-between;gap:4mm;flex-wrap:wrap">
-        <div><b style="font-size:12pt">${h(c.produto)}</b><br>Referência do molde: <b>${h(c.ref_molde || '____________________')}</b></div>
-        <div style="text-align:right">Lote: <b>${h(c.lote)}</b><br>Calandra: ${h(c.tipo_calandra)}</div>
+        <div><b style="font-size:13pt">${h(c.produto)}</b><br>Referência do molde: <b>${h(c.ref_molde || '____________________')}</b></div>
+        <div style="text-align:right">Lote: <b style="font-size:12pt">${h(c.lote)}</b><br>Calandra: ${h(c.tipo_calandra)}</div>
       </div>
-      <div style="display:flex;gap:4mm;margin-top:2mm">
+      <div style="display:flex;gap:4mm;margin-top:3mm">
         <table style="flex:1"><thead><tr><th>Cor / fornecedor</th><th>Rolos</th><th>Folhas</th></tr></thead>
           <tbody>${cores.map(x => `<tr><td><b>${h(x.cor)}</b></td><td style="text-align:right">${x.rolos != null ? num(x.rolos, x.rolos % 1 ? 1 : 0) : ''}</td><td style="text-align:right">${num(x.folhas)}</td></tr>`).join('')}</tbody>
           <tfoot><tr><th style="text-align:right">Total</th><th style="text-align:right">${rolos ? num(rolos, rolos % 1 ? 1 : 0) : ''}</th><th style="text-align:right">${num(folhas)}</th></tr></tfoot></table>
@@ -122,28 +139,12 @@ export async function imprimirOP(os, corteId) {
           <tbody>${tams.map(x => `<tr><td><b>${h(x.tamanho)}</b></td><td style="text-align:right">${num(x.riscos)}</td></tr>`).join('')}</tbody>
           <tfoot><tr><th style="text-align:right">Total</th><th style="text-align:right">${num(riscos)}</th></tr></tfoot></table>
       </div>
-      <div style="margin-top:2mm">Total previsto: <b>${num(c.total_pecas_previsto)}</b> peças (${num(folhas)} folhas × ${num(riscos)} riscos)
+      <div style="margin-top:3mm">Total previsto: <b>${num(c.total_pecas_previsto)}</b> peças (${num(folhas)} folhas × ${num(riscos)} riscos)
         &nbsp;·&nbsp; Largura do tecido: ________ cm${c.obs ? `<br>Obs.: ${h(c.obs)}` : ''}</div>
-    </div>`;
-  }).join('');
-  imprimirHtml(`<div class="romaneio">
-    <div style="display:flex;justify-content:space-between;align-items:flex-start">
-      <div><h1>${h(EMPRESA)} — ORDEM DE PRODUÇÃO – CORTE</h1>
-        <div style="font-size:13pt">OP nº <b>${h(os || '—')}</b></div></div>
-      <div style="text-align:right">Data de emissão: <b>${emissao}</b><br>Data prevista: ___/___/____</div>
     </div>
-    <div style="margin-top:2mm">Responsável pelo corte: ______________________________ &nbsp; Aprovado por: ____________________</div>
-    ${blocos}
-    <div style="border:1.5px solid #000;padding:3mm;margin-top:4mm;break-inside:avoid">
-      <b>CONFERÊNCIA ANTES E DURANTE O CORTE</b>
-      <div style="margin-top:2mm;line-height:1.9">
-        ${caixa}Molde e peça piloto conferidos; grade correta<br>
-        ${caixa}Mini-matriz impressa e matriz aprovada<br>
-        ${caixa}Matriz salva no computador com OP, referência do molde e grade<br>
-        ${caixa}Cor, lote, largura do tecido e quantidade de rolos conferidos<br>
-        ${caixa}Enfesto conferido (folhas, alinhamento e tensão)
-      </div>
-    </div>
+    ${conferencia}
     <div class="assin"><div>Responsável pelo corte</div><div>Conferido por</div></div>
-  </div>`, `OP ${os || ''} corte ${cortes.map(c => c.lote).join(' ')}`);
+  </div>`;
+  }).join('');
+  imprimirHtml(paginas, `OP ${os || ''} corte ${cortes.map(c => c.lote).join(' ')}`);
 }
