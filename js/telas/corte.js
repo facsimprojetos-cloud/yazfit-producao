@@ -124,6 +124,24 @@ function linhaTam(cad, v = {}) {
     <button type="button" class="btn peq perigo" data-remove>×</button></div>`;
 }
 
+// Bloco de um produto da mesa: produto, ref. do molde e tamanhos × riscos próprios
+function blocoProduto(cad, v = {}, sozinho = false) {
+  const nome = cad.produtos.find(p => p.id === v.produto_id)?.nome || '';
+  return `<div class="card bloco-prod" style="margin:0;padding:12px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+      <h3 style="margin:0" class="tit-prod">Produto</h3>
+      ${sozinho ? '' : '<button type="button" class="btn peq perigo" data-remove-prod>Remover produto</button>'}
+    </div>
+    <div class="grade g2" style="margin-top:8px">
+      <label class="campo">Produto<input name="produto" list="lista-produtos" autocomplete="off" placeholder="Digite para buscar…" required value="${h(nome)}"></label>
+      <label class="campo">Referência da modelagem / molde<input name="ref_molde" maxlength="80" placeholder="Ex.: REF 1001" value="${h(v.ref_molde || '')}"></label>
+    </div>
+    <div style="margin-top:6px"><b>Tamanhos e riscos</b><div class="grade-corte tams">${(v.tamanhos?.length ? v.tamanhos : [{}]).map(t => linhaTam(cad, t)).join('')}</div>
+      <button type="button" class="btn peq" data-add-tam style="margin-top:6px">+ Tamanho</button></div>
+    <div class="muted peq sub-prod" style="margin-top:6px"></div>
+  </div>`;
+}
+
 async function formCorte(cad, c, depois) {
   const editar = !!(c && c.id);
   // OPs recentes para incluir mais de um produto/referência na mesma OP
@@ -136,39 +154,61 @@ async function formCorte(cad, c, depois) {
       ${editar ? (c.os ? `<p class="muted" style="margin:0">OP <b>${h(c.os)}</b></p>` : '') : `<label class="campo">Ordem de produção (OP)<select name="op">
         <option value="">Nova OP (próximo número)</option>
         ${listaOps.map(([os, prods]) => `<option value="${os}" ${String(c?.os) === String(os) ? 'selected' : ''}>Incluir na OP ${os} — ${h([...new Set(prods)].join(', ').slice(0, 70))}</option>`).join('')}</select></label>`}
-      <div class="grade g2">
-        <label class="campo">Produto<input name="produto" list="lista-produtos" autocomplete="off" placeholder="Digite para buscar…" required value="${h(cad.produtos.find(p => p.id === c?.produto_id)?.nome || '')}">
-          <datalist id="lista-produtos">${cad.produtos.filter(p => p.ativo || p.id === c?.produto_id).map(p => `<option value="${h(p.nome)}">`).join('')}</datalist></label>
-        <label class="campo">Calandra<select name="tipo" ${editar ? 'disabled' : ''}>
-          ${['CORTE CEGO', 'PEÇA A PEÇA', 'TECIDO CORRIDO'].map(t => `<option ${c?.tipo_calandra === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
-      </div>
-      <label class="campo">Referência da modelagem / molde<input name="ref_molde" maxlength="80" placeholder="Ex.: REF 1001 / matriz OP 197" value="${h(c?.ref_molde || '')}"></label>
-      <div><h3>Cores, folhas e rolos</h3><div class="grade-corte" id="cores">${(c?.cores?.length ? c.cores : [{}]).map(v => linhaCor(cad, v)).join('')}</div>
+      <label class="campo">Calandra<select name="tipo" ${editar ? 'disabled' : ''}>
+        ${['CORTE CEGO', 'PEÇA A PEÇA', 'TECIDO CORRIDO'].map(t => `<option ${c?.tipo_calandra === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+      <div><h3>Mesa: cores, folhas e rolos</h3>
+        ${editar ? '' : '<p class="muted peq" style="margin:0 0 6px">As folhas valem para todos os produtos desta mesa.</p>'}
+        <div class="grade-corte" id="cores">${(c?.cores?.length ? c.cores : [{}]).map(v => linhaCor(cad, v)).join('')}</div>
         <button type="button" class="btn peq" id="add-cor" style="margin-top:6px">+ Cor</button></div>
-      <div><h3>Tamanhos e riscos</h3><div class="grade-corte" id="tams">${(c?.tamanhos?.length ? c.tamanhos : [{}]).map(v => linhaTam(cad, v)).join('')}</div>
-        <button type="button" class="btn peq" id="add-tam" style="margin-top:6px">+ Tamanho</button></div>
+      <div><h3>${editar ? 'Produto' : 'Produtos nesta mesa'}</h3>
+        ${editar ? '' : '<p class="muted peq" style="margin:0 0 6px">Cada produto tem seus próprios riscos e ganha um número de lote separado, todos na mesma OP.</p>'}
+        <div id="produtos" class="grade">${blocoProduto(cad, c?.produto_id ? c : {}, editar)}</div>
+        ${editar ? '' : '<button type="button" class="btn" id="add-prod" style="margin-top:8px">+ Produto na mesa</button>'}</div>
+      <datalist id="lista-produtos">${cad.produtos.filter(p => p.ativo || p.id === c?.produto_id).map(p => `<option value="${h(p.nome)}">`).join('')}</datalist>
       <label class="campo">Observação<input name="obs" value="${h(c?.obs || '')}"></label>
       <div class="ok-box" id="total"></div>
     </form>`;
+  const acharProduto = (txt) => cad.produtos.find(p => (p.ativo || p.id === c?.produto_id) && semAcento(p.nome) === semAcento(txt.trim()));
   modal({
     titulo: editar ? `Editar lote ${c.lote}` : 'Novo pedido de corte', corpo, largo: true,
     aoAbrir: (m) => {
+      const blocos = () => [...m.querySelectorAll('.bloco-prod')];
       const atualizar = () => {
-        const f = [...m.querySelectorAll('[name=folhas]')].reduce((a, i) => a + (+i.value || 0), 0);
-        const r = [...m.querySelectorAll('[name=riscos]')].reduce((a, i) => a + (+i.value || 0), 0);
-        m.querySelector('#total').innerHTML = `Total previsto: <b>${num(f * r)}</b> peças (${num(f)} folhas × ${num(r)} riscos)`;
+        const f = [...m.querySelectorAll('#cores [name=folhas]')].reduce((a, i) => a + (+i.value || 0), 0);
+        let total = 0;
+        const bs = blocos();
+        bs.forEach((b, i) => {
+          b.querySelector('.tit-prod').textContent = bs.length > 1 ? `Produto ${i + 1}` : 'Produto';
+          const r = [...b.querySelectorAll('[name=riscos]')].reduce((a, x) => a + (+x.value || 0), 0);
+          total += f * r;
+          b.querySelector('.sub-prod').innerHTML = `${num(f * r)} peças (${num(f)} folhas × ${num(r)} riscos)`;
+          const rem = b.querySelector('[data-remove-prod]'); if (rem) rem.hidden = bs.length === 1;
+        });
+        m.querySelector('#total').innerHTML = `Total previsto: <b>${num(total)}</b> peças${bs.length > 1 ? ` em <b>${bs.length}</b> produtos (${bs.length} lotes)` : ''}`;
       };
-      m.addEventListener('input', atualizar);
       // referência do molde vem do cadastro do produto (pode ser alterada)
-      const fp = m.querySelector('#fc');
-      let refAuto = fp.ref_molde.value === (cad.produtos.find(p => p.id === c?.produto_id)?.ref_molde || '') ? fp.ref_molde.value : null;
-      fp.produto.addEventListener('change', () => {
-        const p = cad.produtos.find(x => semAcento(x.nome) === semAcento(fp.produto.value.trim()));
-        if (p && (fp.ref_molde.value === '' || fp.ref_molde.value === refAuto)) { fp.ref_molde.value = p.ref_molde || ''; refAuto = fp.ref_molde.value; }
+      const ligarRef = (b, inicial) => {
+        const inp = b.querySelector('[name=produto]'), ref = b.querySelector('[name=ref_molde]');
+        let refAuto = inicial && ref.value === (cad.produtos.find(p => p.id === c?.produto_id)?.ref_molde || '') ? ref.value : (inicial ? null : '');
+        inp.addEventListener('change', () => {
+          const p = acharProduto(inp.value);
+          if (p && (ref.value === '' || ref.value === refAuto)) { ref.value = p.ref_molde || ''; refAuto = ref.value; }
+        });
+      };
+      ligarRef(blocos()[0], true);
+      m.addEventListener('input', atualizar);
+      m.addEventListener('click', (e) => {
+        if (e.target.matches('[data-remove]')) { const g = e.target.closest('.grade-corte'); if (g.children.length > 1) e.target.parentElement.remove(); atualizar(); }
+        if (e.target.matches('[data-remove-prod]')) { if (blocos().length > 1) e.target.closest('.bloco-prod').remove(); atualizar(); }
+        if (e.target.matches('[data-add-tam]')) { const g = e.target.closest('.bloco-prod').querySelector('.tams'); if (g.children.length < 8) g.insertAdjacentHTML('beforeend', linhaTam(cad)); }
       });
-      m.addEventListener('click', (e) => { if (e.target.matches('[data-remove]')) { const g = e.target.closest('.grade-corte'); if (g.children.length > 1) e.target.parentElement.remove(); atualizar(); } });
       m.querySelector('#add-cor').onclick = () => { if (m.querySelectorAll('#cores > div').length < 25) m.querySelector('#cores').insertAdjacentHTML('beforeend', linhaCor(cad)); };
-      m.querySelector('#add-tam').onclick = () => { if (m.querySelectorAll('#tams > div').length < 8) m.querySelector('#tams').insertAdjacentHTML('beforeend', linhaTam(cad)); };
+      const addProd = m.querySelector('#add-prod');
+      if (addProd) addProd.onclick = () => {
+        if (blocos().length >= 10) return toast('Máximo de 10 produtos por mesa.', 'erro');
+        m.querySelector('#produtos').insertAdjacentHTML('beforeend', blocoProduto(cad));
+        const b = blocos().at(-1); ligarRef(b, false); atualizar(); b.querySelector('[name=produto]').focus();
+      };
       atualizar();
     },
     botoes: [{ texto: 'Cancelar' }, {
@@ -176,23 +216,35 @@ async function formCorte(cad, c, depois) {
         const f = m.querySelector('#fc');
         if (!f.reportValidity()) return false;
         const cores = [...m.querySelectorAll('#cores > div')].map(d => ({ cor_id: +d.querySelector('[name=cor]').value, folhas: +d.querySelector('[name=folhas]').value, rolos: +d.querySelector('[name=rolos]').value || null }));
-        const tamanhos = [...m.querySelectorAll('#tams > div')].map(d => ({ tamanho_id: +d.querySelector('[name=tam]').value, riscos: +d.querySelector('[name=riscos]').value }));
-        if (cores.some(x => !x.cor_id) || tamanhos.some(x => !x.tamanho_id)) { toast('Selecione todas as cores e tamanhos.', 'erro'); return false; }
-        if (new Set(cores.map(x => x.cor_id)).size !== cores.length || new Set(tamanhos.map(x => x.tamanho_id)).size !== tamanhos.length) { toast('Cor ou tamanho repetido.', 'erro'); return false; }
-        const nomeProd = semAcento(f.produto.value.trim());
-        const prod = cad.produtos.find(p => (p.ativo || p.id === c?.produto_id) && semAcento(p.nome) === nomeProd);
-        if (!prod) { toast('Produto não encontrado. Escolha um da lista.', 'erro'); f.produto.focus(); return false; }
-        const produto = prod.id, obs = f.obs.value || null, refMolde = f.ref_molde.value.trim() || null;
-        const r = editar
-          ? await chamar(db, 'editar_corte', { p_corte_id: c.id, p_produto_id: produto, p_cores: cores, p_tamanhos: tamanhos, p_obs: obs, p_ref_molde: refMolde })
-          : await chamar(db, 'criar_corte', { p_produto_id: produto, p_tipo_calandra: f.tipo.value, p_cores: cores, p_tamanhos: tamanhos, p_obs: obs, p_ref_molde: refMolde, p_os: f.op?.value ? +f.op.value : null });
-        if (!r) return false;
-        toast(editar ? 'Pedido atualizado.' : 'Pedido criado.', 'ok'); depois();
-        if (!editar) {
-          const [novo] = await ler(db.from('v_cortes').select('id,os,lote').eq('id', r));
-          if (novo && await confirmar('Pedido criado', `OP <b>${h(novo.os)}</b> · lote <b>${h(novo.lote)}</b>.<br>Imprimir a ordem de produção do corte?<br><span class="muted peq">Se for incluir outro produto nesta OP, imprima depois pelo botão 🖨 OP do cartão.</span>`, '🖨 Imprimir OP'))
-            imprimirOP(novo.os, novo.id);
+        if (cores.some(x => !x.cor_id)) { toast('Selecione todas as cores.', 'erro'); return false; }
+        if (new Set(cores.map(x => x.cor_id)).size !== cores.length) { toast('Cor repetida.', 'erro'); return false; }
+        const produtos = [];
+        for (const [i, b] of [...m.querySelectorAll('.bloco-prod')].entries()) {
+          const rot = m.querySelectorAll('.bloco-prod').length > 1 ? `Produto ${i + 1}: ` : '';
+          const inp = b.querySelector('[name=produto]');
+          const prod = acharProduto(inp.value);
+          if (!prod) { toast(rot + 'produto não encontrado. Escolha um da lista.', 'erro'); inp.focus(); return false; }
+          const tamanhos = [...b.querySelectorAll('.tams > div')].map(d => ({ tamanho_id: +d.querySelector('[name=tam]').value, riscos: +d.querySelector('[name=riscos]').value }));
+          if (tamanhos.some(x => !x.tamanho_id)) { toast(rot + 'selecione todos os tamanhos.', 'erro'); return false; }
+          if (new Set(tamanhos.map(x => x.tamanho_id)).size !== tamanhos.length) { toast(rot + 'tamanho repetido.', 'erro'); return false; }
+          produtos.push({ produto_id: prod.id, ref_molde: b.querySelector('[name=ref_molde]').value.trim() || null, tamanhos, nome: prod.nome });
         }
+        const obs = f.obs.value || null;
+        if (editar) {
+          const p = produtos[0];
+          const r = await chamar(db, 'editar_corte', { p_corte_id: c.id, p_produto_id: p.produto_id, p_cores: cores, p_tamanhos: p.tamanhos, p_obs: obs, p_ref_molde: p.ref_molde });
+          if (!r) return false;
+          toast('Pedido atualizado.', 'ok'); return depois();
+        }
+        const r = await chamar(db, 'criar_corte_mesa', {
+          p_tipo_calandra: f.tipo.value, p_cores: cores, p_obs: obs, p_os: f.op?.value ? +f.op.value : null,
+          p_produtos: produtos.map(({ nome, ...p }) => p),
+        });
+        if (!r) return false;
+        toast(produtos.length > 1 ? `Mesa criada: ${produtos.length} lotes na OP ${r.os}.` : 'Pedido criado.', 'ok'); depois();
+        const lista = produtos.map((p, i) => `${h(p.nome)} → lote <b>${h(r.lotes[i])}</b>`).join('<br>');
+        if (await confirmar('Pedido criado', `OP <b>${h(r.os)}</b><br>${lista}<br><br>Imprimir a ordem de produção do corte?`, '🖨 Imprimir OP'))
+          imprimirOP(r.os, r.ids[0]);
       }
     }]
   });
