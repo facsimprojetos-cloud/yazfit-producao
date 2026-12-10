@@ -5,12 +5,13 @@ const TABELAS = {
   produtos: { nome: 'Produtos', ordem: 'nome', campos: [
     { k: 'nome', r: 'Produto', req: true },
     { k: 'classificacao', r: 'Classificação', tipo: 'select', opcoes: ['Unitário', 'Conjunto'] },
+    { k: 'ref_molde', r: 'Referência do molde / modelagem' },
     { k: 'categoria', r: 'Categoria' },
     { k: 'valor_cima', r: 'Valor parte de cima (R$)', tipo: 'number' },
     { k: 'valor_baixo', r: 'Valor parte de baixo (R$)', tipo: 'number' },
     { k: 'imagem_url', r: 'Link da imagem' },
-  ], colunas: (x) => [h(x.nome), h(x.classificacao), h(x.categoria || ''), x.valor_cima != null ? moeda(x.valor_cima) : '—', x.valor_baixo != null ? moeda(x.valor_baixo) : '—', moeda(x.valor_faccao)],
-    cab: ['Produto', 'Classif.', 'Categoria', 'Cima', 'Baixo', 'Valor facção'] },
+  ], colunas: (x) => [h(x.nome), h(x.classificacao), h(x.ref_molde || '—'), h(x.categoria || ''), x.valor_cima != null ? moeda(x.valor_cima) : '—', x.valor_baixo != null ? moeda(x.valor_baixo) : '—', moeda(x.valor_faccao)],
+    cab: ['Produto', 'Classif.', 'Ref. molde', 'Categoria', 'Cima', 'Baixo', 'Valor facção'] },
   faccoes: { nome: 'Facções', ordem: 'nome', campos: [
     { k: 'nome', r: 'Nome', req: true }, { k: 'codigo', r: 'Código' }, { k: 'modelos', r: 'Modelos que faz' },
     { k: 'interna', r: 'Produção interna?', tipo: 'bool' },

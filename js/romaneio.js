@@ -96,3 +96,54 @@ export async function imprimirComprovantePagamento(fechamentoId) {
     <div class="assin"><div>Responsável (YAZFIT)</div><div>Facção — recebi o valor acima</div></div>
   </div>`, `Pagamento ${p.faccao} ${data(p.data_pagamento).replace(/\//g, '-')} ${p.codigo}`);
 }
+
+// Ordem de Produção – Corte (A4), no formato da ficha de papel. Junta todos os produtos da mesma OP.
+export async function imprimirOP(os, corteId) {
+  const cortes = os
+    ? await ler(db.from('v_cortes').select('*').eq('os', os).neq('status', 'Cancelado').order('lote'))
+    : await ler(db.from('v_cortes').select('*').eq('id', corteId));
+  if (!cortes.length) return;
+  const caixa = '<span style="display:inline-block;width:3.5mm;height:3.5mm;border:1px solid #000;margin-right:2mm;vertical-align:-0.5mm"></span>';
+  const emissao = data(cortes.map(c => c.data).sort()[0]);
+  const blocos = cortes.map(c => {
+    const cores = c.cores || [], tams = c.tamanhos || [];
+    const folhas = cores.reduce((a, x) => a + (x.folhas || 0), 0), riscos = tams.reduce((a, x) => a + (x.riscos || 0), 0);
+    const rolos = cores.reduce((a, x) => a + (Number(x.rolos) || 0), 0);
+    return `<div style="border:1.5px solid #000;padding:3mm;margin-top:4mm;break-inside:avoid">
+      <div style="display:flex;justify-content:space-between;gap:4mm;flex-wrap:wrap">
+        <div><b style="font-size:12pt">${h(c.produto)}</b><br>Referência do molde: <b>${h(c.ref_molde || '____________________')}</b></div>
+        <div style="text-align:right">Lote: <b>${h(c.lote)}</b><br>Calandra: ${h(c.tipo_calandra)}</div>
+      </div>
+      <div style="display:flex;gap:4mm;margin-top:2mm">
+        <table style="flex:1"><thead><tr><th>Cor / fornecedor</th><th>Rolos</th><th>Folhas</th></tr></thead>
+          <tbody>${cores.map(x => `<tr><td><b>${h(x.cor)}</b></td><td style="text-align:right">${x.rolos != null ? num(x.rolos, x.rolos % 1 ? 1 : 0) : ''}</td><td style="text-align:right">${num(x.folhas)}</td></tr>`).join('')}</tbody>
+          <tfoot><tr><th style="text-align:right">Total</th><th style="text-align:right">${rolos ? num(rolos, rolos % 1 ? 1 : 0) : ''}</th><th style="text-align:right">${num(folhas)}</th></tr></tfoot></table>
+        <table style="width:45mm"><thead><tr><th>Grade</th><th>Riscos</th></tr></thead>
+          <tbody>${tams.map(x => `<tr><td><b>${h(x.tamanho)}</b></td><td style="text-align:right">${num(x.riscos)}</td></tr>`).join('')}</tbody>
+          <tfoot><tr><th style="text-align:right">Total</th><th style="text-align:right">${num(riscos)}</th></tr></tfoot></table>
+      </div>
+      <div style="margin-top:2mm">Total previsto: <b>${num(c.total_pecas_previsto)}</b> peças (${num(folhas)} folhas × ${num(riscos)} riscos)
+        &nbsp;·&nbsp; Largura do tecido: ________ cm${c.obs ? `<br>Obs.: ${h(c.obs)}` : ''}</div>
+    </div>`;
+  }).join('');
+  imprimirHtml(`<div class="romaneio">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start">
+      <div><h1>${h(EMPRESA)} — ORDEM DE PRODUÇÃO – CORTE</h1>
+        <div style="font-size:13pt">OP nº <b>${h(os || '—')}</b></div></div>
+      <div style="text-align:right">Data de emissão: <b>${emissao}</b><br>Data prevista: ___/___/____</div>
+    </div>
+    <div style="margin-top:2mm">Responsável pelo corte: ______________________________ &nbsp; Aprovado por: ____________________</div>
+    ${blocos}
+    <div style="border:1.5px solid #000;padding:3mm;margin-top:4mm;break-inside:avoid">
+      <b>CONFERÊNCIA ANTES E DURANTE O CORTE</b>
+      <div style="margin-top:2mm;line-height:1.9">
+        ${caixa}Molde e peça piloto conferidos; grade correta<br>
+        ${caixa}Mini-matriz impressa e matriz aprovada<br>
+        ${caixa}Matriz salva no computador com OP, referência do molde e grade<br>
+        ${caixa}Cor, lote, largura do tecido e quantidade de rolos conferidos<br>
+        ${caixa}Enfesto conferido (folhas, alinhamento e tensão)
+      </div>
+    </div>
+    <div class="assin"><div>Responsável pelo corte</div><div>Conferido por</div></div>
+  </div>`, `OP ${os || ''} corte ${cortes.map(c => c.lote).join(' ')}`);
+}

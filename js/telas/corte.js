@@ -1,6 +1,7 @@
 import { db, tem } from '../app.js';
 import { EMPRESA } from '../config.js';
 import { h, num, data, chip, modal, confirmar, chamar, ler, cadastros, opcoes, toast, imprimirEtiquetas, pedirTexto, hojeISO } from '../util.js';
+import { imprimirOP } from '../romaneio.js';
 
 const COR_STATUS = { 'Liberado para Corte': 'ok', 'Em Espera na Calandra': 'alerta', 'Em Calandra': 'info', 'Cortado': '', 'Cancelado': 'erro' };
 let filtro = 'abertos';
@@ -57,7 +58,9 @@ export async function render(el) {
   el.querySelectorAll('[data-acao]').forEach(b => b.onclick = async () => {
     const c = cortes.find(x => x.id === b.dataset.id);
     if (b.dataset.acao === 'editar') formCorte(cad, c, () => render(el));
-    if (b.dataset.acao === 'duplicar') formCorte(cad, { ...c, id: null }, () => render(el));
+    if (b.dataset.acao === 'duplicar') formCorte(cad, { ...c, id: null, os: null }, () => render(el));
+    if (b.dataset.acao === 'mesma-op') formCorte(cad, { os: c.os }, () => render(el));
+    if (b.dataset.acao === 'imprimir-op') imprimirOP(c.os, c.id);
     if (b.dataset.acao === 'confirmar') telaConfirmar(c, () => render(el));
     if (b.dataset.acao === 'etiquetas') {
       const { data: r } = await db.from('cortes').select('etiquetas').eq('id', c.id).single();
@@ -98,6 +101,8 @@ function cartao(c, pode, sup) {
       ${pode && c.status === 'Liberado para Corte' ? `<button class="btn pri peq" data-acao="confirmar" data-id="${c.id}">✂️ Cortar</button>` : ''}
       ${pode && aberto ? `<button class="btn peq" data-acao="editar" data-id="${c.id}">Editar</button>` : ''}
       ${c.status === 'Cortado' ? `<button class="btn peq" data-acao="etiquetas" data-id="${c.id}">🏷️ Etiquetas</button>` : ''}
+      <button class="btn peq" data-acao="imprimir-op" data-id="${c.id}">🖨 ${c.os ? 'OP' : 'Pedido'}</button>
+      ${pode && c.os ? `<button class="btn peq" data-acao="mesma-op" data-id="${c.id}">+ Produto nesta OP</button>` : ''}
       ${pode ? `<button class="btn peq" data-acao="duplicar" data-id="${c.id}">Duplicar</button>` : ''}
       ${pode && aberto ? `<button class="btn peq perigo" data-acao="cancelar" data-id="${c.id}">Cancelar</button>` : ''}
       ${sup && c.status === 'Cortado' ? `<button class="btn peq perigo" data-acao="estornar" data-id="${c.id}">↩ Estornar corte</button>` : ''}
@@ -119,10 +124,18 @@ function linhaTam(cad, v = {}) {
     <button type="button" class="btn peq perigo" data-remove>×</button></div>`;
 }
 
-function formCorte(cad, c, depois) {
+async function formCorte(cad, c, depois) {
   const editar = !!(c && c.id);
+  // OPs recentes para incluir mais de um produto/referência na mesma OP
+  const recentes = editar ? [] : await ler(db.from('v_cortes').select('os,produto,lote,status').not('os', 'is', null).neq('status', 'Cancelado').order('os', { ascending: false }).limit(200));
+  const ops = new Map();
+  recentes.forEach(r => { const l = ops.get(r.os) || []; l.push(r.produto); ops.set(r.os, l); });
+  const listaOps = [...ops.entries()].slice(0, 40);
   const corpo = `
     <form id="fc" class="grade">
+      ${editar ? (c.os ? `<p class="muted" style="margin:0">OP <b>${h(c.os)}</b></p>` : '') : `<label class="campo">Ordem de produção (OP)<select name="op">
+        <option value="">Nova OP (próximo número)</option>
+        ${listaOps.map(([os, prods]) => `<option value="${os}" ${String(c?.os) === String(os) ? 'selected' : ''}>Incluir na OP ${os} — ${h([...new Set(prods)].join(', ').slice(0, 70))}</option>`).join('')}</select></label>`}
       <div class="grade g2">
         <label class="campo">Produto<input name="produto" list="lista-produtos" autocomplete="off" placeholder="Digite para buscar…" required value="${h(cad.produtos.find(p => p.id === c?.produto_id)?.nome || '')}">
           <datalist id="lista-produtos">${cad.produtos.filter(p => p.ativo || p.id === c?.produto_id).map(p => `<option value="${h(p.nome)}">`).join('')}</datalist></label>
@@ -146,6 +159,13 @@ function formCorte(cad, c, depois) {
         m.querySelector('#total').innerHTML = `Total previsto: <b>${num(f * r)}</b> peças (${num(f)} folhas × ${num(r)} riscos)`;
       };
       m.addEventListener('input', atualizar);
+      // referência do molde vem do cadastro do produto (pode ser alterada)
+      const fp = m.querySelector('#fc');
+      let refAuto = fp.ref_molde.value === (cad.produtos.find(p => p.id === c?.produto_id)?.ref_molde || '') ? fp.ref_molde.value : null;
+      fp.produto.addEventListener('change', () => {
+        const p = cad.produtos.find(x => semAcento(x.nome) === semAcento(fp.produto.value.trim()));
+        if (p && (fp.ref_molde.value === '' || fp.ref_molde.value === refAuto)) { fp.ref_molde.value = p.ref_molde || ''; refAuto = fp.ref_molde.value; }
+      });
       m.addEventListener('click', (e) => { if (e.target.matches('[data-remove]')) { const g = e.target.closest('.grade-corte'); if (g.children.length > 1) e.target.parentElement.remove(); atualizar(); } });
       m.querySelector('#add-cor').onclick = () => { if (m.querySelectorAll('#cores > div').length < 25) m.querySelector('#cores').insertAdjacentHTML('beforeend', linhaCor(cad)); };
       m.querySelector('#add-tam').onclick = () => { if (m.querySelectorAll('#tams > div').length < 8) m.querySelector('#tams').insertAdjacentHTML('beforeend', linhaTam(cad)); };
@@ -165,9 +185,14 @@ function formCorte(cad, c, depois) {
         const produto = prod.id, obs = f.obs.value || null, refMolde = f.ref_molde.value.trim() || null;
         const r = editar
           ? await chamar(db, 'editar_corte', { p_corte_id: c.id, p_produto_id: produto, p_cores: cores, p_tamanhos: tamanhos, p_obs: obs, p_ref_molde: refMolde })
-          : await chamar(db, 'criar_corte', { p_produto_id: produto, p_tipo_calandra: f.tipo.value, p_cores: cores, p_tamanhos: tamanhos, p_obs: obs, p_ref_molde: refMolde });
+          : await chamar(db, 'criar_corte', { p_produto_id: produto, p_tipo_calandra: f.tipo.value, p_cores: cores, p_tamanhos: tamanhos, p_obs: obs, p_ref_molde: refMolde, p_os: f.op?.value ? +f.op.value : null });
         if (!r) return false;
         toast(editar ? 'Pedido atualizado.' : 'Pedido criado.', 'ok'); depois();
+        if (!editar) {
+          const [novo] = await ler(db.from('v_cortes').select('id,os,lote').eq('id', r));
+          if (novo && await confirmar('Pedido criado', `OP <b>${h(novo.os)}</b> · lote <b>${h(novo.lote)}</b>.<br>Imprimir a ordem de produção do corte?<br><span class="muted peq">Se for incluir outro produto nesta OP, imprima depois pelo botão 🖨 OP do cartão.</span>`, '🖨 Imprimir OP'))
+            imprimirOP(novo.os, novo.id);
+        }
       }
     }]
   });
