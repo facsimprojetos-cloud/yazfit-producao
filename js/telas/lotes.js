@@ -96,7 +96,11 @@ async function telaEnvio(itens, depois) {
       <label class="campo">Facção<select id="fac">${opcoes(cad.faccoes.filter(f => f.ativo), null)}</select></label>
       <label class="campo">Previsão de retorno<input type="date" id="prev" value="${previsao}" min="${hojeISO()}"></label>
     </div>
-    ${temConj ? '<p class="muted peq" style="margin:8px 0 0">Conjuntos: escolha <b>Conjunto</b> para mandar as duas partes, ou <b>Só cima</b> / <b>Só baixo</b> para mandar cada parte para uma facção diferente.</p>' : ''}
+    ${temConj ? `<div class="aviso-box" style="margin:10px 0 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <span><b>Conjuntos:</b> o que vai para esta facção?</span>
+      <select class="inp" id="parte-todos" style="min-width:200px"><option value="">— escolher para todas as linhas —</option>
+        ${Object.entries(PARTES).map(([k, r]) => `<option value="${k}">${r}${k === 'CIMA' ? ' (top/blusa)' : k === 'BAIXO' ? ' (short/calça)' : ' (cima + baixo)'}</option>`).join('')}</select>
+      <span class="muted peq">ou ajuste linha por linha na coluna Parte.</span></div>` : ''}
     <p class="muted peq" id="aviso-preco" style="margin:6px 0 0"></p>
     <div class="tabela-wrap" style="margin-top:8px"><table>
       <thead><tr><th>Sublote</th><th>Produto</th><th>Cor/Tam</th>${temConj ? '<th>Parte</th>' : ''}<th class="n">Qtd</th><th class="n">R$ cima</th><th class="n">R$ baixo</th><th class="n">Total</th></tr></thead>
@@ -161,6 +165,17 @@ async function telaEnvio(itens, depois) {
       m.addEventListener('input', atualizar);
       m.addEventListener('change', (e) => { if (e.target.matches('[data-campo=parte]')) { aplicarParte(e.target.closest('tr')); atualizar(); } });
       m.querySelector('#fac').addEventListener('change', aplicarPrecos);
+      m.querySelector('#parte-todos')?.addEventListener('change', (e) => {
+        const v = e.target.value; if (!v) return;
+        let pulou = 0;
+        m.querySelectorAll('tbody tr').forEach(tr => {
+          const sel = tr.querySelector('[data-campo=parte]'); if (!sel) return;
+          const opt = sel.querySelector(`option[value="${v}"]`);
+          if (opt && !opt.disabled) { sel.value = v; tr.querySelector('[data-campo=qtd]').value = ''; aplicarParte(tr); } else pulou++;
+        });
+        if (pulou) toast(`${pulou} linha(s) sem saldo dessa parte ficaram como estavam.`, 'erro');
+        atualizar();
+      });
       atualizar();
     },
     botoes: [{ texto: 'Cancelar' }, {
