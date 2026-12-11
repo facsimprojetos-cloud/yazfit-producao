@@ -59,7 +59,6 @@ export async function render(el) {
     const c = cortes.find(x => x.id === b.dataset.id);
     if (b.dataset.acao === 'editar') formCorte(cad, c, () => render(el));
     if (b.dataset.acao === 'duplicar') formCorte(cad, { ...c, id: null, os: null }, () => render(el));
-    if (b.dataset.acao === 'mesma-op') formCorte(cad, { os: c.os }, () => render(el));
     if (b.dataset.acao === 'imprimir-op') imprimirOP(c.os, c.id);
     if (b.dataset.acao === 'confirmar') telaConfirmar(c, () => render(el));
     if (b.dataset.acao === 'etiquetas') {
@@ -102,7 +101,6 @@ function cartao(c, pode, sup) {
       ${pode && aberto ? `<button class="btn peq" data-acao="editar" data-id="${c.id}">Editar</button>` : ''}
       ${c.status === 'Cortado' ? `<button class="btn peq" data-acao="etiquetas" data-id="${c.id}">🏷️ Etiquetas</button>` : ''}
       <button class="btn peq" data-acao="imprimir-op" data-id="${c.id}">🖨 ${c.os ? 'OP' : 'Pedido'}</button>
-      ${pode && c.os ? `<button class="btn peq" data-acao="mesma-op" data-id="${c.id}">+ Produto nesta OP</button>` : ''}
       ${pode ? `<button class="btn peq" data-acao="duplicar" data-id="${c.id}">Duplicar</button>` : ''}
       ${pode && aberto ? `<button class="btn peq perigo" data-acao="cancelar" data-id="${c.id}">Cancelar</button>` : ''}
       ${sup && c.status === 'Cortado' ? `<button class="btn peq perigo" data-acao="estornar" data-id="${c.id}">↩ Estornar corte</button>` : ''}
@@ -144,16 +142,12 @@ function blocoProduto(cad, v = {}, sozinho = false) {
 
 async function formCorte(cad, c, depois) {
   const editar = !!(c && c.id);
-  // OPs recentes para incluir mais de um produto/referência na mesma OP
-  const recentes = editar ? [] : await ler(db.from('v_cortes').select('os,produto,lote,status').not('os', 'is', null).neq('status', 'Cancelado').order('os', { ascending: false }).limit(200));
-  const ops = new Map();
-  recentes.forEach(r => { const l = ops.get(r.os) || []; l.push(r.produto); ops.set(r.os, l); });
-  const listaOps = [...ops.entries()].slice(0, 40);
+  // A OP sempre ganha o próximo número; todos os produtos da mesa entram juntos nela
+  const ultima = editar ? [] : await ler(db.from('cortes').select('os').not('os', 'is', null).order('os', { ascending: false }).limit(1));
+  const proximaOp = (ultima[0]?.os || 0) + 1;
   const corpo = `
     <form id="fc" class="grade">
-      ${editar ? (c.os ? `<p class="muted" style="margin:0">OP <b>${h(c.os)}</b></p>` : '') : `<label class="campo">Ordem de produção (OP)<select name="op">
-        <option value="">Nova OP (próximo número)</option>
-        ${listaOps.map(([os, prods]) => `<option value="${os}" ${String(c?.os) === String(os) ? 'selected' : ''}>Incluir na OP ${os} — ${h([...new Set(prods)].join(', ').slice(0, 70))}</option>`).join('')}</select></label>`}
+      ${editar ? (c.os ? `<p class="muted" style="margin:0">OP <b>${h(c.os)}</b></p>` : '') : `<p style="margin:0">Ordem de produção (OP): <b>${proximaOp}</b> <span class="muted peq">(próximo número, confirmado ao criar)</span></p>`}
       <label class="campo">Calandra<select name="tipo" ${editar ? 'disabled' : ''}>
         ${['CORTE CEGO', 'PEÇA A PEÇA', 'TECIDO CORRIDO'].map(t => `<option ${c?.tipo_calandra === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       <div><h3>Mesa: cores, folhas e rolos</h3>
@@ -237,7 +231,7 @@ async function formCorte(cad, c, depois) {
           toast('Pedido atualizado.', 'ok'); return depois();
         }
         const r = await chamar(db, 'criar_corte_mesa', {
-          p_tipo_calandra: f.tipo.value, p_cores: cores, p_obs: obs, p_os: f.op?.value ? +f.op.value : null,
+          p_tipo_calandra: f.tipo.value, p_cores: cores, p_obs: obs, p_os: null,
           p_produtos: produtos.map(({ nome, ...p }) => p),
         });
         if (!r) return false;
