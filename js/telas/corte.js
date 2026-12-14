@@ -108,11 +108,12 @@ function cartao(c, pode, sup) {
     </div></div>`;
 }
 
-function linhaCor(cad, v = {}) {
-  return `<div class="linha-grade" data-tipo="cor">
+// semRolos: nas cores próprias de um produto da mesa (os rolos ficam só nas cores da mesa)
+function linhaCor(cad, v = {}, semRolos = false) {
+  return `<div class="linha-grade${semRolos ? ' sem-rolos' : ''}" data-tipo="cor">
     <label class="campo">Cor<select name="cor">${opcoes(cad.cores.filter(c => c.ativo || c.id === v.cor_id), v.cor_id)}</select></label>
     <label class="campo">Folhas<input type="number" name="folhas" min="1" step="1" value="${h(v.folhas ?? '')}" required></label>
-    <label class="campo">Rolos<input type="number" name="rolos" min="0" step="0.5" value="${h(v.rolos ?? '')}" placeholder="—"></label>
+    ${semRolos ? '' : `<label class="campo">Rolos<input type="number" name="rolos" min="0" step="0.5" value="${h(v.rolos ?? '')}" placeholder="—"></label>`}
     <button type="button" class="btn peq perigo" data-remove>×</button></div>`;
 }
 function linhaTam(cad, v = {}) {
@@ -137,7 +138,7 @@ function blocoProduto(cad, v = {}, sozinho = false) {
     ${sozinho ? '' : `<div style="margin-top:8px">
       <label class="peq" style="font-weight:700"><input type="checkbox" class="cores-proprias" ${v.cores?.length ? 'checked' : ''}> Cores/folhas diferentes da mesa para este produto</label>
       <div class="cores-prod" ${v.cores?.length ? '' : 'hidden'} style="margin-top:6px">
-        <div class="grade-corte cores-p">${(v.cores || []).map(x => linhaCor(cad, x)).join('')}</div>
+        <div class="grade-corte cores-p">${(v.cores || []).map(x => linhaCor(cad, x, true)).join('')}</div>
         <button type="button" class="btn peq" data-add-cor-p style="margin-top:6px">+ Cor</button></div></div>`}
     <div style="margin-top:6px"><b>Tamanhos e riscos</b><div class="grade-corte tams">${(v.tamanhos?.length ? v.tamanhos : [{}]).map(t => linhaTam(cad, t)).join('')}</div>
       <button type="button" class="btn peq" data-add-tam style="margin-top:6px">+ Tamanho</button></div>
@@ -205,8 +206,8 @@ async function formCorte(cad, c, depois) {
         box.hidden = !e.target.checked;
         if (e.target.checked && !g.children.length) {
           [...m.querySelectorAll('#cores > div')].forEach(d => g.insertAdjacentHTML('beforeend', linhaCor(cad, {
-            cor_id: +d.querySelector('[name=cor]').value || undefined, folhas: d.querySelector('[name=folhas]').value, rolos: d.querySelector('[name=rolos]').value })));
-          if (!g.children.length) g.insertAdjacentHTML('beforeend', linhaCor(cad));
+            cor_id: +d.querySelector('[name=cor]').value || undefined, folhas: d.querySelector('[name=folhas]').value }, true)));
+          if (!g.children.length) g.insertAdjacentHTML('beforeend', linhaCor(cad, {}, true));
         }
         g.querySelectorAll('input,select').forEach(x => { x.required = e.target.checked && (x.name === 'folhas'); });
         atualizar();
@@ -214,7 +215,7 @@ async function formCorte(cad, c, depois) {
       m.addEventListener('click', (e) => {
         if (e.target.matches('[data-remove]')) { const g = e.target.closest('.grade-corte'); if (g.children.length > 1) e.target.parentElement.remove(); atualizar(); }
         if (e.target.matches('[data-remove-prod]')) { if (blocos().length > 1) e.target.closest('.bloco-prod').remove(); atualizar(); }
-        if (e.target.matches('[data-add-cor-p]')) { const g = e.target.closest('.bloco-prod').querySelector('.cores-p'); if (g.children.length < 25) g.insertAdjacentHTML('beforeend', linhaCor(cad)); }
+        if (e.target.matches('[data-add-cor-p]')) { const g = e.target.closest('.bloco-prod').querySelector('.cores-p'); if (g.children.length < 25) g.insertAdjacentHTML('beforeend', linhaCor(cad, {}, true)); }
         if (e.target.matches('[data-add-tam]')) { const g = e.target.closest('.bloco-prod').querySelector('.tams'); if (g.children.length < 8) g.insertAdjacentHTML('beforeend', linhaTam(cad)); }
       });
       m.querySelector('#add-cor').onclick = () => { if (m.querySelectorAll('#cores > div').length < 25) m.querySelector('#cores').insertAdjacentHTML('beforeend', linhaCor(cad)); };
@@ -245,7 +246,7 @@ async function formCorte(cad, c, depois) {
           if (new Set(tamanhos.map(x => x.tamanho_id)).size !== tamanhos.length) { toast(rot + 'tamanho repetido.', 'erro'); return false; }
           let coresP = null;
           if (b.querySelector('.cores-proprias')?.checked) {
-            coresP = [...b.querySelectorAll('.cores-p > div')].map(d => ({ cor_id: +d.querySelector('[name=cor]').value, folhas: +d.querySelector('[name=folhas]').value, rolos: +d.querySelector('[name=rolos]').value || null }));
+            coresP = [...b.querySelectorAll('.cores-p > div')].map(d => ({ cor_id: +d.querySelector('[name=cor]').value, folhas: +d.querySelector('[name=folhas]').value }));
             if (!coresP.length || coresP.some(x => !x.cor_id || !(x.folhas > 0))) { toast(rot + 'preencha cor e folhas das cores próprias.', 'erro'); return false; }
             if (new Set(coresP.map(x => x.cor_id)).size !== coresP.length) { toast(rot + 'cor repetida nas cores próprias.', 'erro'); return false; }
           }
