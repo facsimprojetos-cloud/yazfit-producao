@@ -134,6 +134,11 @@ function blocoProduto(cad, v = {}, sozinho = false) {
       <label class="campo">Produto<input name="produto" list="lista-produtos" autocomplete="off" placeholder="Digite para buscar…" required value="${h(nome)}"></label>
       <label class="campo">Referência da modelagem / molde<input name="ref_molde" maxlength="80" placeholder="Ex.: REF 1001" value="${h(v.ref_molde || '')}"></label>
     </div>
+    ${sozinho ? '' : `<div style="margin-top:8px">
+      <label class="peq" style="font-weight:700"><input type="checkbox" class="cores-proprias" ${v.cores?.length ? 'checked' : ''}> Cores/folhas diferentes da mesa para este produto</label>
+      <div class="cores-prod" ${v.cores?.length ? '' : 'hidden'} style="margin-top:6px">
+        <div class="grade-corte cores-p">${(v.cores || []).map(x => linhaCor(cad, x)).join('')}</div>
+        <button type="button" class="btn peq" data-add-cor-p style="margin-top:6px">+ Cor</button></div></div>`}
     <div style="margin-top:6px"><b>Tamanhos e riscos</b><div class="grade-corte tams">${(v.tamanhos?.length ? v.tamanhos : [{}]).map(t => linhaTam(cad, t)).join('')}</div>
       <button type="button" class="btn peq" data-add-tam style="margin-top:6px">+ Tamanho</button></div>
     <div class="muted peq sub-prod" style="margin-top:6px"></div>
@@ -174,8 +179,10 @@ async function formCorte(cad, c, depois) {
         bs.forEach((b, i) => {
           b.querySelector('.tit-prod').textContent = bs.length > 1 ? `Produto ${i + 1}` : 'Produto';
           const r = [...b.querySelectorAll('[name=riscos]')].reduce((a, x) => a + (+x.value || 0), 0);
-          total += f * r;
-          b.querySelector('.sub-prod').innerHTML = `${num(f * r)} peças (${num(f)} folhas × ${num(r)} riscos)`;
+          const proprias = b.querySelector('.cores-proprias')?.checked;
+          const fp = proprias ? [...b.querySelectorAll('.cores-p [name=folhas]')].reduce((a, x) => a + (+x.value || 0), 0) : f;
+          total += fp * r;
+          b.querySelector('.sub-prod').innerHTML = `${num(fp * r)} peças (${num(fp)} folhas${proprias ? ' próprias' : ' da mesa'} × ${num(r)} riscos)`;
           const rem = b.querySelector('[data-remove-prod]'); if (rem) rem.hidden = bs.length === 1;
         });
         m.querySelector('#total').innerHTML = `Total previsto: <b>${num(total)}</b> peças${bs.length > 1 ? ` em <b>${bs.length}</b> produtos (${bs.length} lotes)` : ''}`;
@@ -191,9 +198,23 @@ async function formCorte(cad, c, depois) {
       };
       ligarRef(blocos()[0], true);
       m.addEventListener('input', atualizar);
+      // cores/folhas próprias do produto: ao marcar, começa com uma cópia das cores da mesa
+      m.addEventListener('change', (e) => {
+        if (!e.target.matches('.cores-proprias')) return;
+        const b = e.target.closest('.bloco-prod'), box = b.querySelector('.cores-prod'), g = b.querySelector('.cores-p');
+        box.hidden = !e.target.checked;
+        if (e.target.checked && !g.children.length) {
+          [...m.querySelectorAll('#cores > div')].forEach(d => g.insertAdjacentHTML('beforeend', linhaCor(cad, {
+            cor_id: +d.querySelector('[name=cor]').value || undefined, folhas: d.querySelector('[name=folhas]').value, rolos: d.querySelector('[name=rolos]').value })));
+          if (!g.children.length) g.insertAdjacentHTML('beforeend', linhaCor(cad));
+        }
+        g.querySelectorAll('input,select').forEach(x => { x.required = e.target.checked && (x.name === 'folhas'); });
+        atualizar();
+      });
       m.addEventListener('click', (e) => {
         if (e.target.matches('[data-remove]')) { const g = e.target.closest('.grade-corte'); if (g.children.length > 1) e.target.parentElement.remove(); atualizar(); }
         if (e.target.matches('[data-remove-prod]')) { if (blocos().length > 1) e.target.closest('.bloco-prod').remove(); atualizar(); }
+        if (e.target.matches('[data-add-cor-p]')) { const g = e.target.closest('.bloco-prod').querySelector('.cores-p'); if (g.children.length < 25) g.insertAdjacentHTML('beforeend', linhaCor(cad)); }
         if (e.target.matches('[data-add-tam]')) { const g = e.target.closest('.bloco-prod').querySelector('.tams'); if (g.children.length < 8) g.insertAdjacentHTML('beforeend', linhaTam(cad)); }
       });
       m.querySelector('#add-cor').onclick = () => { if (m.querySelectorAll('#cores > div').length < 25) m.querySelector('#cores').insertAdjacentHTML('beforeend', linhaCor(cad)); };
@@ -209,7 +230,8 @@ async function formCorte(cad, c, depois) {
       texto: editar ? 'Salvar' : 'Criar pedido', classe: 'pri', acao: async (m) => {
         const f = m.querySelector('#fc');
         if (!f.reportValidity()) return false;
-        const cores = [...m.querySelectorAll('#cores > div')].map(d => ({ cor_id: +d.querySelector('[name=cor]').value, folhas: +d.querySelector('[name=folhas]').value, rolos: +d.querySelector('[name=rolos]').value || null }));
+        const lerCores = (sel) => [...m.querySelectorAll(sel)].map(d => ({ cor_id: +d.querySelector('[name=cor]').value, folhas: +d.querySelector('[name=folhas]').value, rolos: +d.querySelector('[name=rolos]').value || null }));
+        const cores = lerCores('#cores > div');
         if (cores.some(x => !x.cor_id)) { toast('Selecione todas as cores.', 'erro'); return false; }
         if (new Set(cores.map(x => x.cor_id)).size !== cores.length) { toast('Cor repetida.', 'erro'); return false; }
         const produtos = [];
@@ -221,7 +243,13 @@ async function formCorte(cad, c, depois) {
           const tamanhos = [...b.querySelectorAll('.tams > div')].map(d => ({ tamanho_id: +d.querySelector('[name=tam]').value, riscos: +d.querySelector('[name=riscos]').value }));
           if (tamanhos.some(x => !x.tamanho_id)) { toast(rot + 'selecione todos os tamanhos.', 'erro'); return false; }
           if (new Set(tamanhos.map(x => x.tamanho_id)).size !== tamanhos.length) { toast(rot + 'tamanho repetido.', 'erro'); return false; }
-          produtos.push({ produto_id: prod.id, ref_molde: b.querySelector('[name=ref_molde]').value.trim() || null, tamanhos, nome: prod.nome });
+          let coresP = null;
+          if (b.querySelector('.cores-proprias')?.checked) {
+            coresP = [...b.querySelectorAll('.cores-p > div')].map(d => ({ cor_id: +d.querySelector('[name=cor]').value, folhas: +d.querySelector('[name=folhas]').value, rolos: +d.querySelector('[name=rolos]').value || null }));
+            if (!coresP.length || coresP.some(x => !x.cor_id || !(x.folhas > 0))) { toast(rot + 'preencha cor e folhas das cores próprias.', 'erro'); return false; }
+            if (new Set(coresP.map(x => x.cor_id)).size !== coresP.length) { toast(rot + 'cor repetida nas cores próprias.', 'erro'); return false; }
+          }
+          produtos.push({ produto_id: prod.id, ref_molde: b.querySelector('[name=ref_molde]').value.trim() || null, tamanhos, nome: prod.nome, ...(coresP ? { cores: coresP } : {}) });
         }
         const obs = f.obs.value || null;
         if (editar) {
