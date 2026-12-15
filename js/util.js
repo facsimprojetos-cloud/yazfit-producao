@@ -35,6 +35,30 @@ export function toast(msg, tipo = '') {
 
 export function chip(texto, tipo = '') { return `<span class="chip ${tipo}">${h(texto)}</span>`; }
 
+// ---------- Diagnóstico de conexão ----------
+// "Failed to fetch" (Chrome/Edge), "NetworkError" (Firefox), "Load failed" (Safari) = o pedido nem chegou ao servidor
+export const ehErroRede = (e) => /Failed to fetch|NetworkError|Load failed|network request failed|fetch failed|AuthRetryableFetchError/i.test(String((e && (e.message || e.name)) || e));
+
+async function alcanca(url, opcoes = {}) {
+  try { await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(8000), ...opcoes }); return true; }
+  catch { return false; }
+}
+
+// Descobre por que a conexão falhou e devolve uma mensagem para o usuário
+export async function diagnosticarConexao() {
+  if (!navigator.onLine) return 'Sem internet: este aparelho está desconectado. Verifique o Wi-Fi ou o cabo de rede e tente de novo.';
+  const { SUPABASE_URL, SUPABASE_KEY } = await import('./config.js');
+  if (await alcanca(`${SUPABASE_URL}/auth/v1/health`, { headers: { apikey: SUPABASE_KEY } }))
+    return 'A conexão oscilou, mas já voltou. Tente de novo.';
+  const internetOk = await alcanca('https://www.google.com/generate_204', { mode: 'no-cors' })
+    || await alcanca('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/package.json', { mode: 'no-cors' });
+  if (internetOk) return 'A internet está funcionando, mas esta rede está bloqueando o servidor do sistema (supabase.co). '
+    + 'Possíveis causas: antivírus ou firewall bloqueando o site, data e hora do computador erradas, ou bloqueio do provedor. '
+    + 'Teste em outra rede (ex.: 4G do celular) e, se funcionar, avise o suporte.';
+  return 'Sem conexão com a internet (ou a internet está muito lenta). Verifique o Wi-Fi ou o cabo de rede '
+    + 'e se a data e a hora do computador estão corretas, e tente de novo.';
+}
+
 // Traduz mensagens do Postgres/PostgREST para o usuário
 export function msgErro(e) {
   const m = (e && (e.message || e.details || e.hint)) || String(e);
@@ -48,13 +72,19 @@ export function msgErro(e) {
 // Chama uma função do banco; mostra erro e devolve null em caso de falha
 export async function chamar(db, fn, params, { silencioso = false } = {}) {
   const { data, error } = await db.rpc(fn, params);
-  if (error) { if (!silencioso) toast(msgErro(error), 'erro'); return null; }
+  if (error) {
+    if (!silencioso) { if (ehErroRede(error)) diagnosticarConexao().then(m => toast(m, 'erro')); else toast(msgErro(error), 'erro'); }
+    return null;
+  }
   return data ?? true;
 }
 
 export async function ler(consulta) {
   const { data, error } = await consulta;
-  if (error) { toast(msgErro(error), 'erro'); throw error; }
+  if (error) {
+    if (ehErroRede(error)) diagnosticarConexao().then(m => toast(m, 'erro')); else toast(msgErro(error), 'erro');
+    throw error;
+  }
   return data || [];
 }
 

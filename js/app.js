@@ -1,8 +1,8 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { SUPABASE_URL, SUPABASE_KEY, SCHEMA, EMPRESA } from './config.js';
 // Versão publicada: muda a cada atualização para o navegador não usar telas antigas do cache
-const VERSAO = '202612141342'; // atualizar a cada publicação
-import { h, toast, modal } from './util.js';
+const VERSAO = '202612150840'; // atualizar a cada publicação
+import { h, toast, modal, ehErroRede, diagnosticarConexao } from './util.js';
 
 // Chegou pelo link de "Esqueci minha senha" do e-mail?
 let recuperandoSenha = /type=recovery/.test(location.hash);
@@ -124,21 +124,27 @@ function telaLogin(msg = '', tipo = 'erro') {
     ev.preventDefault();
     const { email, senha } = Object.fromEntries(new FormData(f));
     const { error } = await db.auth.signInWithPassword({ email, password: senha });
-    if (error) telaLogin(traduzErroAuth(error.message));
+    if (error) telaLogin(await erroAuth(error));
   };
   document.getElementById('criar').onclick = async () => {
     const { email, senha } = Object.fromEntries(new FormData(f));
     if (!email || !senha || senha.length < 6) return telaLogin('Preencha e-mail e uma senha de pelo menos 6 caracteres para criar a conta.');
     const { data, error } = await db.auth.signUp({ email, password: senha, options: { emailRedirectTo: location.origin + location.pathname } });
-    if (error) return telaLogin(traduzErroAuth(error.message));
+    if (error) return telaLogin(await erroAuth(error));
     if (!data.session) telaLogin('Conta criada. Confirme pelo link enviado ao seu e-mail e depois entre.', 'ok');
   };
   document.getElementById('esqueci').onclick = async () => {
     const { email } = Object.fromEntries(new FormData(f));
     if (!email) return telaLogin('Digite seu e-mail para receber o link de redefinição.');
     const { error } = await db.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
-    telaLogin(error ? traduzErroAuth(error.message) : 'Se o e-mail estiver cadastrado, enviamos um link para criar uma nova senha. Veja também a caixa de spam.', error ? 'erro' : 'ok');
+    telaLogin(error ? await erroAuth(error) : 'Se o e-mail estiver cadastrado, enviamos um link para criar uma nova senha. Veja também a caixa de spam.', error ? 'erro' : 'ok');
   };
+}
+
+// Erro de login: se o pedido nem chegou ao servidor, diz se é internet ou bloqueio
+async function erroAuth(e) {
+  if (ehErroRede(e)) return diagnosticarConexao();
+  return traduzErroAuth(e.message || String(e));
 }
 
 function traduzErroAuth(m) {
@@ -180,7 +186,7 @@ function telaNovaSenha(msg = '') {
     ev.preventDefault();
     const erro = validarNova(f); if (erro) return telaNovaSenha(erro);
     const { error } = await db.auth.updateUser({ password: f.nova.value });
-    if (error) return telaNovaSenha(traduzErroAuth(error.message));
+    if (error) return telaNovaSenha(await erroAuth(error));
     recuperandoSenha = false;
     if (location.hash.includes('type=recovery')) history.replaceState(null, '', location.pathname);
     toast('Senha alterada. Bem-vindo(a)!', 'ok');
@@ -201,9 +207,9 @@ function trocarMinhaSenha() {
         const f = m.querySelector('#f-senha'); if (!f.reportValidity()) return false;
         const erro = validarNova(f); if (erro) { toast(erro, 'erro'); return false; }
         const conf = await db.auth.signInWithPassword({ email: ctx.email, password: f.atual.value });
-        if (conf.error) { toast('Senha atual incorreta.', 'erro'); return false; }
+        if (conf.error) { toast(ehErroRede(conf.error) ? await diagnosticarConexao() : 'Senha atual incorreta.', 'erro'); return false; }
         const { error } = await db.auth.updateUser({ password: f.nova.value });
-        if (error) { toast(traduzErroAuth(error.message), 'erro'); return false; }
+        if (error) { toast(await erroAuth(error), 'erro'); return false; }
         toast('Senha alterada.', 'ok');
       }
     }]
@@ -265,7 +271,7 @@ async function iniciarSessao() {
   if (error) {
     const msg = /schema must be one of|Invalid schema/i.test(error.message)
       ? 'O schema "yazfit" ainda não foi liberado na API do Supabase (Settings → Data API → Exposed schemas).'
-      : error.message;
+      : ehErroRede(error) ? await diagnosticarConexao() : error.message;
     document.getElementById('app').innerHTML = `<div class="login"><div class="card"><div class="erro-box">${h(msg)}</div>
       <button class="btn" onclick="location.reload()">Tentar novamente</button></div></div>`;
     return;
